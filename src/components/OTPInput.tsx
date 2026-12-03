@@ -82,8 +82,50 @@ const OTPInput = ({
 
   const codeLength = code.length;
   const fullCode = code.join("");
+  const isCodeComplete = fullCode.length === codeLength;
   const inputInstanceKey = `${resetKey}-${clearVersion}`;
   const inputId = `${baseId}-${inputInstanceKey}`;
+
+  useEffect(() => {
+    if (
+      isCodeComplete ||
+      !window.isSecureContext ||
+      !("OTPCredential" in window) ||
+      !navigator.credentials
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const getWebOtp = navigator.credentials.get as (
+      options: CredentialRequestOptions & {
+        otp: { transport: ["sms"] };
+        signal: AbortSignal;
+      },
+    ) => Promise<Credential | null>;
+
+    void getWebOtp({
+      otp: { transport: ["sms"] },
+      signal: controller.signal,
+    })
+      .then((credential) => {
+        if (
+          credential &&
+          "code" in credential &&
+          typeof credential.code === "string" &&
+          new RegExp(`^\\d{${codeLength}}$`).test(credential.code)
+        ) {
+          setCode(credential.code.split(""));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn("Automatic SMS OTP retrieval failed.", error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [codeLength, isCodeComplete, resetKey, setCode]);
 
   // Focus input on open/resend and scroll OTP section smoothly into view on mobile
   useEffect(() => {

@@ -87,6 +87,11 @@ const LoginForm = () => {
     e.preventDefault();
     setLocalError(null);
 
+    if (!otpSent) {
+      await handleSendOtp();
+      return;
+    }
+
     try {
       const fullOtp = otpCode.join("");
       if (fullOtp.length < 6) {
@@ -215,15 +220,6 @@ const LoginForm = () => {
                 verify your account.
               </span>
             </Alert>
-            <Button
-              variant="outline-primary"
-              type="button"
-              className="w-100 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2"
-              onClick={handleSendOtp}
-            >
-              <Icon icon="send" />
-              Send OTP Verification Code
-            </Button>
           </div>
         ) : (
           <div className="mb-3 p-3 bg-light rounded border otp-box">
@@ -305,10 +301,10 @@ const LoginForm = () => {
           variant="primary"
           type="submit"
           className="fw-semibold py-2 d-flex align-items-center justify-content-center gap-2"
-          disabled={loading || !otpSent}
+          disabled={loading}
         >
-          <Icon icon="log-in" />
-          {loading ? "Signing In..." : "Sign In"}
+          <Icon icon={otpSent ? "log-in" : "send"} />
+          {loading ? "Please wait..." : otpSent ? "Sign In" : "Send OTP"}
         </Button>
       </div>
     </form>
