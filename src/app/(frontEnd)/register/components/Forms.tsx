@@ -125,8 +125,12 @@ const Forms = () => {
         res?.message ||
         `Verification code sent to ${email.trim()} and +91 ${cleanMobile}`;
       toast.success(successMsg);
-    } catch (err: any) {
-      const msg = typeof err === "string" ? err : err?.message || "Failed to send OTP. Please try again.";
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string } | null;
+      const msg =
+        typeof err === "string"
+          ? err
+          : errorObj?.message || "Failed to send OTP. Please try again.";
       if (typeof msg === "string") {
         if (msg.toLowerCase().includes("email")) {
           setErrors((prev) => ({ ...prev, email: msg }));
@@ -172,8 +176,12 @@ const Forms = () => {
         res?.message ||
         `Verification code sent to ${email.trim()} and +91 ${cleanMobile}`;
       toast.success(successMsg);
-    } catch (err: any) {
-      const msg = typeof err === "string" ? err : err?.message || "Failed to resend OTP. Please try again.";
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string } | null;
+      const msg =
+        typeof err === "string"
+          ? err
+          : errorObj?.message || "Failed to resend OTP. Please try again.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -204,8 +212,12 @@ const Forms = () => {
       sessionStorage.setItem("show_frontend_login_toast", "true");
       
       window.location.href = "/profile";
-    } catch (err: any) {
-      const msg = typeof err === "string" ? err : err?.message || err?.error || "Registration failed";
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string; error?: string } | null;
+      const msg =
+        typeof err === "string"
+          ? err
+          : errorObj?.message || errorObj?.error || "Registration failed";
       setError(msg);
       toast.error(msg);
     } finally {

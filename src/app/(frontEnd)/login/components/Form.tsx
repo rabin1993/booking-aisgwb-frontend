@@ -1,7 +1,6 @@
 "use client";
 import OTPInput from "@/components/OTPInput";
 import Icon from "@/components/wrappers/Icon";
-import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useDispatch } from "react-redux";
@@ -74,8 +73,12 @@ const LoginForm = () => {
       setCountdown(60);
       const successMsg = res?.message || res?.data?.message || `Verification code sent to ${identifier.trim()}`;
       toast.success(successMsg);
-    } catch (err: any) {
-      const errorMsg = typeof err === 'string' ? err : err?.message || "Failed to send OTP.";
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string } | null;
+      const errorMsg =
+        typeof err === "string"
+          ? err
+          : errorObj?.message || "Failed to send OTP.";
       setLocalError(errorMsg);
       toast.error(errorMsg);
     } finally {
@@ -115,8 +118,12 @@ const LoginForm = () => {
         window.location.href = "/profile";
       }
 
-    } catch (err: any) {
-      let msg = typeof err === 'string' ? err : err?.message || err?.error || "Authentication failed";
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string; error?: string } | null;
+      let msg =
+        typeof err === "string"
+          ? err
+          : errorObj?.message || errorObj?.error || "Authentication failed";
       if (msg === "Rejected") msg = "Authentication failed. Please check your credentials and try again.";
       setLocalError(msg);
       toast.error(msg);
