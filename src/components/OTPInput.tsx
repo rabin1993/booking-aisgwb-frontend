@@ -10,7 +10,6 @@ type OTPInputProps = {
   labelClassName?: string;
   inputClassName?: string;
   resetKey?: number;
-  webOtpKey?: number;
 };
 
 const extractOtpDigits = (
@@ -25,7 +24,7 @@ const extractOtpDigits = (
   if (prev.length > 0) {
     const diffLength = rawDigits.length - prev.length;
 
-    // Ignore a single extra keystroke when already full
+    // Ignore a single accidental extra keystroke when already full
     if (diffLength === 1 && prev.length === maxLen) {
       return null;
     }
@@ -74,13 +73,10 @@ const OTPInput = ({
   label,
   labelClassName,
   resetKey = 0,
-  webOtpKey = 0,
 }: OTPInputProps) => {
   const baseId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const hadDigitsRef = useRef(false);
-  const [webOtpAttempt, setWebOtpAttempt] = useState(0);
   const [clearVersion, setClearVersion] = useState(0);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -102,65 +98,12 @@ const OTPInput = ({
     return () => clearTimeout(timer);
   }, [resetKey]);
 
-  // Refocus & re-arm WebOTP when all digits are cleared
+  // Refocus when all digits are cleared externally (e.g. parent resets otpCode)
   useEffect(() => {
-    const allEmpty = code.every((c) => !c);
-    if (!allEmpty) {
-      hadDigitsRef.current = true;
-      return;
-    }
-
-    inputRef.current?.focus({ preventScroll: true });
-    if (hadDigitsRef.current) {
-      hadDigitsRef.current = false;
-      setWebOtpAttempt((prev) => prev + 1);
+    if (code.every((c) => !c)) {
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [code]);
-
-  // WebOTP API for automatic SMS OTP fill on supported mobile browsers (e.g. Android Chrome)
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !("OTPCredential" in window) ||
-      !navigator.credentials?.get
-    ) {
-      return;
-    }
-
-    const abortController = new AbortController();
-    let rearmTimer: ReturnType<typeof setTimeout> | undefined;
-
-    (
-      navigator.credentials as {
-        get: (opts: unknown) => Promise<{ code?: string } | null>;
-      }
-    )
-      .get({
-        otp: { transport: ["sms"] },
-        signal: abortController.signal,
-      })
-      .then((otp) => {
-        if (!otp?.code) return;
-        const digits = String(otp.code)
-          .replace(/\D/g, "")
-          .slice(0, codeLength);
-        if (!digits) return;
-
-        setCode(Array.from({ length: codeLength }, (_, i) => digits[i] || ""));
-        // Re-arm after a brief delay so any newer incoming SMS also updates the OTP box
-        rearmTimer = setTimeout(() => {
-          setWebOtpAttempt((prev) => prev + 1);
-        }, 1500);
-      })
-      .catch(() => {
-        // Ignore AbortError or unsupported/timeout errors
-      });
-
-    return () => {
-      if (rearmTimer) clearTimeout(rearmTimer);
-      abortController.abort();
-    };
-  }, [codeLength, setCode, resetKey, webOtpKey, clearVersion, webOtpAttempt]);
 
   const applyNewOtpDigits = (digits: string) => {
     const clean = digits.replace(/\D/g, "").slice(0, codeLength);
@@ -198,7 +141,6 @@ const OTPInput = ({
   // Remount a fresh one-time-code input synchronously inside the user gesture so mobile keyboards
   // treat it as a brand-new field and suggest the latest SMS OTP again.
   const handleClearClick = () => {
-    hadDigitsRef.current = false;
     flushSync(() => {
       setClearVersion((prev) => prev + 1);
       setCode(Array(codeLength).fill(""));
@@ -240,7 +182,7 @@ const OTPInput = ({
         onClick={handleContainerClick}
         style={{ cursor: "text" }}
       >
-        {/* Single unified input remounted on reset/clear for reliable iOS & Android SMS re-suggestion */}
+        {/* Single unified input (no Google WebOTP) for native iOS & Android keyboard SMS autofill */}
         <input
           key={inputInstanceKey}
           id={inputId}

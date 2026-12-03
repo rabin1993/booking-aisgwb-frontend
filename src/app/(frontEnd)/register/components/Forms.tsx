@@ -38,7 +38,6 @@ const Forms = () => {
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [otpCode, setOtpCode] = useState<string[]>(Array(6).fill(""));
   const [otpSendCount, setOtpSendCount] = useState(0);
-  const [webOtpRefreshCount, setWebOtpRefreshCount] = useState(0);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -167,7 +166,6 @@ const Forms = () => {
         password: "TempPassword123!",
       };
       const res = await dispatch(frontendSendOtp(payload)).unwrap();
-      setWebOtpRefreshCount((prev) => prev + 1);
       setCountdown(300);
       const successMsg =
         res?.data?.message ||
@@ -210,7 +208,6 @@ const Forms = () => {
       const msg = typeof err === "string" ? err : err?.message || err?.error || "Registration failed";
       setError(msg);
       toast.error(msg);
-      setWebOtpRefreshCount((prev) => prev + 1);
     } finally {
       setLoading(false);
     }
@@ -400,7 +397,6 @@ const Forms = () => {
               setCode={setOtpCode}
               label="Enter Registration Verification Code"
               resetKey={otpSendCount}
-              webOtpKey={webOtpRefreshCount}
             />
 
             <div className="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
