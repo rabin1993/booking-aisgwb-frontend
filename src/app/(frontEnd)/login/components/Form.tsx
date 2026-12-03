@@ -182,6 +182,7 @@ const LoginForm = () => {
             type="text"
             placeholder="Email Or Mobile"
             autoComplete="username"
+            value={identifier}
             required
             onChange={(e: ChangeEvent<HTMLInputElement>) =>
               setIdentifier(e.target.value)

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FormLabel } from "react-bootstrap";
 
 type OTPInputProps = {
@@ -12,6 +12,60 @@ type OTPInputProps = {
   webOtpKey?: number;
 };
 
+const extractOtpDigits = (
+  prev: string,
+  rawDigits: string,
+  maxLen: number,
+): string | null => {
+  if (rawDigits.length <= maxLen) {
+    return rawDigits;
+  }
+
+  if (prev.length > 0) {
+    const diffLength = rawDigits.length - prev.length;
+
+    // Ignore a single extra keystroke when already full
+    if (diffLength === 1 && prev.length === maxLen) {
+      return null;
+    }
+
+    if (rawDigits.startsWith(prev) && diffLength >= 2) {
+      return rawDigits.slice(prev.length, prev.length + maxLen);
+    }
+
+    if (rawDigits.endsWith(prev) && diffLength >= 2) {
+      return rawDigits.slice(0, rawDigits.length - prev.length).slice(-maxLen);
+    }
+
+    // Handle mid-string insertion via longest common prefix + suffix
+    let prefixLen = 0;
+    while (
+      prefixLen < prev.length &&
+      prefixLen < rawDigits.length &&
+      prev[prefixLen] === rawDigits[prefixLen]
+    ) {
+      prefixLen++;
+    }
+
+    let suffixLen = 0;
+    while (
+      suffixLen < prev.length - prefixLen &&
+      suffixLen < rawDigits.length - prefixLen &&
+      prev[prev.length - 1 - suffixLen] ===
+        rawDigits[rawDigits.length - 1 - suffixLen]
+    ) {
+      suffixLen++;
+    }
+
+    const inserted = rawDigits.slice(prefixLen, rawDigits.length - suffixLen);
+    if (inserted.length >= 2) {
+      return inserted.slice(0, maxLen);
+    }
+  }
+
+  return rawDigits.slice(-maxLen);
+};
+
 const OTPInput = ({
   code,
   setCode,
@@ -21,6 +75,7 @@ const OTPInput = ({
   resetKey = 0,
   webOtpKey = 0,
 }: OTPInputProps) => {
+  const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hadDigitsRef = useRef(false);
@@ -30,8 +85,9 @@ const OTPInput = ({
   const codeLength = code.length;
   const fullCode = code.join("");
 
-  // Focus input and scroll OTP section smoothly into view on mobile when opened or resent
+  // Focus input immediately on mount and scroll OTP section smoothly into view on mobile
   useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => {
       containerRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -68,6 +124,7 @@ const OTPInput = ({
     }
 
     const abortController = new AbortController();
+    let rearmTimer: ReturnType<typeof setTimeout> | undefined;
 
     (
       navigator.credentials as {
@@ -86,12 +143,17 @@ const OTPInput = ({
         if (!digits) return;
 
         setCode(Array.from({ length: codeLength }, (_, i) => digits[i] || ""));
+        // Re-arm after a brief delay so any newer incoming SMS also updates the OTP box
+        rearmTimer = setTimeout(() => {
+          setWebOtpAttempt((prev) => prev + 1);
+        }, 1500);
       })
       .catch(() => {
         // Ignore AbortError or unsupported/timeout errors
       });
 
     return () => {
+      if (rearmTimer) clearTimeout(rearmTimer);
       abortController.abort();
     };
   }, [codeLength, setCode, resetKey, webOtpKey, webOtpAttempt]);
@@ -103,38 +165,9 @@ const OTPInput = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawDigits = e.target.value.replace(/\D/g, "");
-
-    // Normal typing / deleting within codeLength
-    if (rawDigits.length <= codeLength) {
-      applyNewOtpDigits(rawDigits);
-      return;
-    }
-
-    // If box already held digits and a NEW SMS autofill was inserted/appended on mobile keyboard,
-    // extract the new OTP digits rather than keeping the old code or truncating.
-    if (fullCode.length > 0) {
-      const diffLength = rawDigits.length - fullCode.length;
-
-      // Single extra keystroke when already full -> ignore
-      if (diffLength === 1 && fullCode.length === codeLength) {
-        return;
-      }
-
-      if (rawDigits.startsWith(fullCode) && diffLength >= 2) {
-        applyNewOtpDigits(rawDigits.slice(fullCode.length));
-        return;
-      }
-
-      if (rawDigits.endsWith(fullCode) && diffLength >= 2) {
-        applyNewOtpDigits(
-          rawDigits.slice(0, rawDigits.length - fullCode.length),
-        );
-        return;
-      }
-    }
-
-    // Fallback: use the latest codeLength digits
-    applyNewOtpDigits(rawDigits.slice(-codeLength));
+    const nextDigits = extractOtpDigits(fullCode, rawDigits, codeLength);
+    if (nextDigits === null) return;
+    applyNewOtpDigits(nextDigits);
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
@@ -164,8 +197,8 @@ const OTPInput = ({
     <div ref={containerRef}>
       {label && (
         <FormLabel
+          htmlFor={inputId}
           className={labelClassName}
-          onClick={handleContainerClick}
           style={{ cursor: "pointer" }}
         >
           {label} <span className="text-danger">*</span>
@@ -179,12 +212,15 @@ const OTPInput = ({
       >
         {/* Single unified input for reliable iOS Safari & Android Gboard SMS OTP autofill */}
         <input
+          id={inputId}
           ref={inputRef}
           type="text"
           inputMode="numeric"
           pattern="[0-9]*"
           name="otp"
           autoComplete="one-time-code"
+          enterKeyHint="done"
+          autoFocus
           aria-label={label || "Enter OTP verification code"}
           value={fullCode}
           onChange={handleChange}
@@ -197,8 +233,12 @@ const OTPInput = ({
             inset: 0,
             width: "100%",
             height: "100%",
+            padding: 0,
+            margin: 0,
             border: 0,
             outline: "none",
+            boxSizing: "border-box",
+            opacity: 0.01,
             background: "transparent",
             color: "transparent",
             caretColor: "transparent",
@@ -218,15 +258,14 @@ const OTPInput = ({
                   isSlotActive ? "otp-slot-active" : ""
                 } ${inputClassName || ""}`}
                 style={{
+                  flex: "1 1 0%",
                   fontSize: "16px",
                   minWidth: 0,
                   minHeight: "42px",
                   userSelect: "none",
                 }}
               >
-                {digit || (
-                  isSlotActive ? <span className="otp-caret" /> : null
-                )}
+                {digit || (isSlotActive ? <span className="otp-caret" /> : null)}
               </div>
             );
           })}

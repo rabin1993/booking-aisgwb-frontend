@@ -100,6 +100,27 @@
     }
 }
 
+.otp-hidden-overlay-input {
+    -webkit-text-fill-color: transparent !important;
+
+    &::selection {
+        background: transparent !important;
+        color: transparent !important;
+        -webkit-text-fill-color: transparent !important;
+    }
+
+    &:-webkit-autofill,
+    &:-webkit-autofill:hover,
+    &:-webkit-autofill:focus,
+    &:-webkit-autofill:active {
+        -webkit-text-fill-color: transparent !important;
+        -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
+        box-shadow: 0 0 0 1000px transparent inset !important;
+        background-color: transparent !important;
+        transition: background-color 999999s ease-in-out 0s;
+    }
+}
+
 @keyframes otp-caret-blink {
     0%, 100% {
         opacity: 1;
