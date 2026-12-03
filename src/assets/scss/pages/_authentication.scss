@@ -73,8 +73,39 @@
     }
     .two-factor {
         @media (max-width: 1024px) {
-            gap:5px !important;
+            gap: 5px !important;
         }
+        .form-control {
+            @media (max-width: 576px) {
+                padding: 0.45rem 0.25rem;
+                font-size: 16px;
+                height: 44px;
+            }
+        }
+    }
+}
+
+.two-factor {
+    .otp-slot-active {
+        border-color: var(--#{$prefix}primary) !important;
+        box-shadow: 0 0 0 0.2rem rgba(var(--#{$prefix}primary-rgb), 0.2);
+    }
+
+    .otp-caret {
+        display: inline-block;
+        width: 1.5px;
+        height: 20px;
+        background-color: var(--#{$prefix}primary);
+        animation: otp-caret-blink 1s step-end infinite;
+    }
+}
+
+@keyframes otp-caret-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0;
     }
 }
 // Dark mode

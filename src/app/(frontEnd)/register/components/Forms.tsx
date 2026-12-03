@@ -36,6 +36,8 @@ const Forms = () => {
   
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [otpCode, setOtpCode] = useState<string[]>(Array(6).fill(""));
+  const [otpSendCount, setOtpSendCount] = useState(0);
+  const [webOtpRefreshCount, setWebOtpRefreshCount] = useState(0);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -109,6 +111,7 @@ const Forms = () => {
       const res = await dispatch(frontendSendOtp(payload)).unwrap();
 
       setOtpCode(Array(6).fill(""));
+      setOtpSendCount((prev) => prev + 1);
       setCountdown(300);
       setStep(2);
       const successMsg =
@@ -150,6 +153,7 @@ const Forms = () => {
         password: "TempPassword123!",
       };
       const res = await dispatch(frontendSendOtp(payload)).unwrap();
+      setOtpSendCount((prev) => prev + 1);
       setCountdown(300);
       const successMsg =
         res?.data?.message ||
@@ -192,6 +196,7 @@ const Forms = () => {
       const msg = typeof err === "string" ? err : err?.message || err?.error || "Registration failed";
       setError(msg);
       toast.error(msg);
+      setWebOtpRefreshCount((prev) => prev + 1);
     } finally {
       setLoading(false);
     }
@@ -359,7 +364,7 @@ const Forms = () => {
         </Form>
       ) : (
         <Form onSubmit={handleCompleteRegistration}>
-          <div className="p-3 bg-light rounded border mb-3">
+          <div className="p-3 bg-light rounded border mb-3 otp-box">
             <div className="mb-3">
               <span className="fs-14 fw-semibold text-success d-flex align-items-center gap-1 mb-2">
                 <Icon icon="check-circle" className="fs-16" /> Verification Code Sent!
@@ -380,6 +385,8 @@ const Forms = () => {
               code={otpCode}
               setCode={setOtpCode}
               label="Enter Registration Verification Code"
+              resetKey={otpSendCount}
+              webOtpKey={webOtpRefreshCount}
             />
 
             <div className="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
