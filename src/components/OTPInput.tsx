@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { FormLabel } from "react-bootstrap";
+import { FormControl, FormLabel } from "react-bootstrap";
 
 type OTPInputProps = {
   code: string[];
@@ -78,7 +78,6 @@ const OTPInput = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [clearVersion, setClearVersion] = useState(0);
-  const [isFocused, setIsFocused] = useState(false);
 
   const codeLength = code.length;
   const fullCode = code.join("");
@@ -126,18 +125,6 @@ const OTPInput = ({
     applyNewOtpDigits(digits);
   };
 
-  const handleContainerClick = () => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.focus();
-    const len = el.value.length;
-    try {
-      el.setSelectionRange(len, len);
-    } catch {
-      // Ignore if input type does not support selection range
-    }
-  };
-
   // Remount a fresh one-time-code input synchronously inside the user gesture so mobile keyboards
   // treat it as a brand-new field and suggest the latest SMS OTP again.
   const handleClearClick = () => {
@@ -147,8 +134,6 @@ const OTPInput = ({
     });
     inputRef.current?.focus({ preventScroll: true });
   };
-
-  const activeIndex = Math.min(fullCode.length, codeLength - 1);
 
   return (
     <div ref={containerRef}>
@@ -177,73 +162,31 @@ const OTPInput = ({
         </div>
       )}
 
-      <div
-        className="position-relative"
-        onClick={handleContainerClick}
-        style={{ cursor: "text" }}
-      >
-        {/* Single unified input (no Google WebOTP) for native iOS & Android keyboard SMS autofill */}
-        <input
-          key={inputInstanceKey}
-          id={inputId}
-          ref={inputRef}
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          name="otp"
-          autoComplete="one-time-code"
-          enterKeyHint="done"
-          autoFocus
-          aria-label={label || "Enter OTP verification code"}
-          value={fullCode}
-          onChange={handleChange}
-          onPaste={handlePaste}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          className="otp-hidden-overlay-input"
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            padding: 0,
-            margin: 0,
-            border: 0,
-            outline: "none",
-            boxSizing: "border-box",
-            opacity: 0.01,
-            background: "transparent",
-            color: "transparent",
-            caretColor: "transparent",
-            fontSize: "16px",
-            zIndex: 2,
-          }}
-        />
-
-        {/* Visual OTP digit boxes */}
-        <div className="d-flex gap-2 two-factor" aria-hidden="true">
-          {code.map((digit, idx) => {
-            const isSlotActive = isFocused && idx === activeIndex;
-            return (
-              <div
-                key={idx}
-                className={`form-control text-center d-flex align-items-center justify-content-center fw-semibold ${
-                  isSlotActive ? "otp-slot-active" : ""
-                } ${inputClassName || ""}`}
-                style={{
-                  flex: "1 1 0%",
-                  fontSize: "16px",
-                  minWidth: 0,
-                  minHeight: "42px",
-                  userSelect: "none",
-                }}
-              >
-                {digit || (isSlotActive ? <span className="otp-caret" /> : null)}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* Single visible standard input for 100% reliable mobile SMS keyboard autofill */}
+      <FormControl
+        key={inputInstanceKey}
+        id={inputId}
+        ref={inputRef}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        name="otp"
+        autoComplete="one-time-code"
+        enterKeyHint="done"
+        autoFocus
+        data-otp-input="true"
+        placeholder={`Enter ${codeLength}-digit OTP`}
+        aria-label={label || `Enter ${codeLength}-digit OTP`}
+        value={fullCode}
+        onChange={handleChange}
+        onPaste={handlePaste}
+        className={`text-center fw-bold otp-single-input ${inputClassName || ""}`}
+        style={{
+          fontSize: fullCode ? "22px" : "16px",
+          letterSpacing: fullCode ? "0.45rem" : "normal",
+          minHeight: "48px",
+        }}
+      />
     </div>
   );
 };

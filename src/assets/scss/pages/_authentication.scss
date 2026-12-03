@@ -85,48 +85,20 @@
     }
 }
 
-.two-factor {
-    .otp-slot-active {
-        border-color: var(--#{$prefix}primary) !important;
-        box-shadow: 0 0 0 0.2rem rgba(var(--#{$prefix}primary-rgb), 0.2);
+.otp-single-input {
+    border-radius: 8px;
+    border-width: 1.5px;
+
+    &:focus {
+        border-color: var(--#{$prefix}primary);
+        box-shadow: 0 0 0 0.2rem rgba(var(--#{$prefix}primary-rgb), 0.18);
     }
 
-    .otp-caret {
-        display: inline-block;
-        width: 1.5px;
-        height: 20px;
-        background-color: var(--#{$prefix}primary);
-        animation: otp-caret-blink 1s step-end infinite;
-    }
-}
-
-.otp-hidden-overlay-input {
-    -webkit-text-fill-color: transparent !important;
-
-    &::selection {
-        background: transparent !important;
-        color: transparent !important;
-        -webkit-text-fill-color: transparent !important;
-    }
-
-    &:-webkit-autofill,
-    &:-webkit-autofill:hover,
-    &:-webkit-autofill:focus,
-    &:-webkit-autofill:active {
-        -webkit-text-fill-color: transparent !important;
-        -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
-        box-shadow: 0 0 0 1000px transparent inset !important;
-        background-color: transparent !important;
-        transition: background-color 999999s ease-in-out 0s;
-    }
-}
-
-@keyframes otp-caret-blink {
-    0%, 100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0;
+    &::placeholder {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: normal;
+        opacity: 0.65;
     }
 }
 // Dark mode

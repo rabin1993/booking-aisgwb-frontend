@@ -258,7 +258,7 @@ const LoginForm = () => {
                         setOtpSendCount((prev) => prev + 1);
                       });
                       const otpInputEl = document.querySelector(
-                        ".otp-hidden-overlay-input",
+                        '[data-otp-input="true"]',
                       ) as HTMLInputElement | null;
                       otpInputEl?.focus({ preventScroll: true });
                       handleSendOtp();
