@@ -3,6 +3,7 @@ import OTPInput from "@/components/OTPInput";
 import Icon from "@/components/wrappers/Icon";
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import { frontendLoginSendOtp, frontendVerifyLoginOtp } from "@/redux/slices/frontEnd/userSlice";
@@ -55,13 +56,24 @@ const LoginForm = () => {
     }
     setLocalError(null);    
     setOtpCode(Array(6).fill(""));
+    if (
+      typeof document !== "undefined" &&
+      !otpSent &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
     setLoading(true);
     try {
       const res = await dispatch(frontendLoginSendOtp({ identifier: identifier.trim() })).unwrap();
 
       setOtpCode(Array(6).fill(""));
-      setOtpSent(true);
-      setOtpSendCount((prev) => prev + 1);
+      if (!otpSent) {
+        setOtpSent(true);
+        setOtpSendCount((prev) => prev + 1);
+      } else {
+        setWebOtpRefreshCount((prev) => prev + 1);
+      }
       setCountdown(60);
       const successMsg = res?.message || res?.data?.message || `Verification code sent to ${identifier.trim()}`;
       toast.success(successMsg);
@@ -183,6 +195,9 @@ const LoginForm = () => {
             placeholder="Email Or Mobile"
             autoComplete="username"
             value={identifier}
+            readOnly={otpSent}
+            tabIndex={otpSent ? -1 : undefined}
+            className={otpSent ? "bg-light text-muted" : undefined}
             required
             onChange={(e: ChangeEvent<HTMLInputElement>) =>
               setIdentifier(e.target.value)
@@ -240,7 +255,14 @@ const LoginForm = () => {
                     size="sm"
                     className="p-0 text-decoration-underline fs-12"
                     onClick={() => {
-                      setOtpCode(Array(6).fill(""));
+                      flushSync(() => {
+                        setOtpCode(Array(6).fill(""));
+                        setOtpSendCount((prev) => prev + 1);
+                      });
+                      const otpInputEl = document.querySelector(
+                        ".otp-hidden-overlay-input",
+                      ) as HTMLInputElement | null;
+                      otpInputEl?.focus({ preventScroll: true });
                       handleSendOtp();
                     }}
                     type="button"

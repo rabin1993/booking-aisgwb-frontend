@@ -2,6 +2,7 @@
 import OTPInput from "@/components/OTPInput";
 import Icon from "@/components/wrappers/Icon";
 import { FormEvent, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import { frontendSendOtp, frontendVerifyRegistrationOtp } from "@/redux/slices/frontEnd/userSlice";
@@ -95,6 +96,12 @@ const Forms = () => {
     }
 
     try {
+      if (
+        typeof document !== "undefined" &&
+        document.activeElement instanceof HTMLElement
+      ) {
+        document.activeElement.blur();
+      }
       setLoading(true);
       setError(null);
       
@@ -138,8 +145,15 @@ const Forms = () => {
   };
 
   const handleResendOtp = async () => {
-    setOtpCode(Array(6).fill(""));
-    setError(null);
+    flushSync(() => {
+      setOtpCode(Array(6).fill(""));
+      setOtpSendCount((prev) => prev + 1);
+      setError(null);
+    });
+    const otpInputEl = document.querySelector(
+      ".otp-hidden-overlay-input",
+    ) as HTMLInputElement | null;
+    otpInputEl?.focus({ preventScroll: true });
     try {
       setLoading(true);
       const cleanMobile = cleanMobileNumber(mobileNo);
@@ -153,7 +167,7 @@ const Forms = () => {
         password: "TempPassword123!",
       };
       const res = await dispatch(frontendSendOtp(payload)).unwrap();
-      setOtpSendCount((prev) => prev + 1);
+      setWebOtpRefreshCount((prev) => prev + 1);
       setCountdown(300);
       const successMsg =
         res?.data?.message ||
