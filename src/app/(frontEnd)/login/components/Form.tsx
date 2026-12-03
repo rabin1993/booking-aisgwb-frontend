@@ -25,6 +25,8 @@ const LoginForm = () => {
   const [identifier, setIdentifier] = useState("");
   const [otpCode, setOtpCode] = useState<string[]>(Array(6).fill(""));
   const [otpSent, setOtpSent] = useState(false);
+  const [otpSendCount, setOtpSendCount] = useState(0);
+  const [webOtpRefreshCount, setWebOtpRefreshCount] = useState(0);
   const [countdown, setCountdown] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -59,6 +61,7 @@ const LoginForm = () => {
 
       setOtpCode(Array(6).fill(""));
       setOtpSent(true);
+      setOtpSendCount((prev) => prev + 1);
       setCountdown(60);
       const successMsg = res?.message || res?.data?.message || `Verification code sent to ${identifier.trim()}`;
       toast.success(successMsg);
@@ -103,6 +106,7 @@ const LoginForm = () => {
       if (msg === "Rejected") msg = "Authentication failed. Please check your credentials and try again.";
       setLocalError(msg);
       toast.error(msg);
+      setWebOtpRefreshCount((prev) => prev + 1);
     } finally {
       setLoading(false);
     }
@@ -177,6 +181,8 @@ const LoginForm = () => {
           <FormControl
             type="text"
             placeholder="Email Or Mobile"
+            autoComplete="username"
+            value={identifier}
             required
             onChange={(e: ChangeEvent<HTMLInputElement>) =>
               setIdentifier(e.target.value)
@@ -220,6 +226,8 @@ const LoginForm = () => {
               code={otpCode}
               setCode={setOtpCode}
               label="Enter 6-Digit Verification Code"
+              resetKey={otpSendCount}
+              webOtpKey={webOtpRefreshCount}
             />
 
             <div className="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
