@@ -74,7 +74,7 @@ const OTPInput = ({
   labelClassName,
   resetKey = 0,
 }: OTPInputProps) => {
-  const baseId = useId();
+  const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [clearVersion, setClearVersion] = useState(0);
@@ -82,24 +82,28 @@ const OTPInput = ({
   const codeLength = code.length;
   const fullCode = code.join("");
   const inputInstanceKey = `${resetKey}-${clearVersion}`;
-  const inputId = `${baseId}-${inputInstanceKey}`;
+  const inputId = `otp-${rawId || "code"}-${inputInstanceKey}`;
 
   // Focus input on open/resend and scroll OTP section smoothly into view on mobile
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
+    if (document.activeElement !== inputRef.current) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
     const timer = setTimeout(() => {
       containerRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "center",
       });
-      inputRef.current?.focus({ preventScroll: true });
+      if (document.activeElement !== inputRef.current) {
+        inputRef.current?.focus({ preventScroll: true });
+      }
     }, 80);
     return () => clearTimeout(timer);
   }, [resetKey]);
 
   // Refocus when all digits are cleared externally (e.g. parent resets otpCode)
   useEffect(() => {
-    if (code.every((c) => !c)) {
+    if (code.every((c) => !c) && document.activeElement !== inputRef.current) {
       inputRef.current?.focus({ preventScroll: true });
     }
   }, [code]);
@@ -182,7 +186,7 @@ const OTPInput = ({
         onPaste={handlePaste}
         className={`text-center fw-bold otp-single-input ${inputClassName || ""}`}
         style={{
-          fontSize: fullCode ? "22px" : "16px",
+          fontSize: "18px",
           letterSpacing: fullCode ? "0.45rem" : "normal",
           minHeight: "48px",
         }}

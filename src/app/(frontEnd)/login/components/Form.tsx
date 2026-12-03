@@ -201,9 +201,9 @@ const LoginForm = () => {
           <FormControl
             type="text"
             placeholder="Email Or Mobile"
-            autoComplete="username"
+            autoComplete={otpSent ? "off" : "username"}
             value={identifier}
-            readOnly={otpSent}
+            disabled={otpSent}
             tabIndex={otpSent ? -1 : undefined}
             className={otpSent ? "bg-light text-muted" : undefined}
             required

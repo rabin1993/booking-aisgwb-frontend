@@ -238,7 +238,7 @@ const Forms = () => {
       )}
 
       {step === 1 ? (
-        <Form onSubmit={handleProceedToOtp} noValidate>
+        <Form key="register-step-1" onSubmit={handleProceedToOtp} noValidate>
           <div className="row">
             <div className="col-md-12 mb-3">
               <FormLabel className="fw-semibold">
@@ -386,7 +386,7 @@ const Forms = () => {
           </div>
         </Form>
       ) : (
-        <Form onSubmit={handleCompleteRegistration}>
+        <Form key="register-step-2" onSubmit={handleCompleteRegistration} autoComplete="on">
           <div className="p-3 bg-light rounded border mb-3 otp-box">
             <div className="mb-3">
               <span className="fs-14 fw-semibold text-success d-flex align-items-center gap-1 mb-2">
