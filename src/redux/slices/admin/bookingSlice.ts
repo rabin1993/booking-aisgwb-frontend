@@ -28,6 +28,8 @@ export interface Booking {
     phone?: string;
   };
   tickets: BookingTicket[];
+  includeAccommodation?: boolean;
+  accommodationCharges?: number;
   totalAmount: number;
   paymentMethod: string;
   paymentStatus: string;
@@ -54,7 +56,10 @@ const initialState: BookingState = {
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 const getAuthHeaders = () => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const token =
+    typeof window !== 'undefined'
+      ? localStorage.getItem('token') || sessionStorage.getItem('token')
+      : null;
   return {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
@@ -127,20 +132,37 @@ export const deleteBooking = createAsyncThunk('bookings/deleteBooking', async (i
   }
 });
 
-export const resendBookingInvoice = createAsyncThunk('bookings/resendBookingInvoice', async ({ id, pdfBase64 }: { id: string; pdfBase64: string }, { rejectWithValue }) => {
-  try {
-    const response = await fetch(`${BASE_URL}/admin/bookings/${id}/resend-invoice`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ pdfBase64 }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.message || 'Failed to resend invoice');
-    return data;
-  } catch (error: any) {
-    return rejectWithValue(error.message);
+export const resendBookingInvoice = createAsyncThunk(
+  'bookings/resendBookingInvoice',
+  async ({ id, pdfBase64 }: { id: string; pdfBase64?: string }, { rejectWithValue }) => {
+    const endpoint = `${BASE_URL}/admin/bookings/${id}/resend-invoice`;
+    const postResend = async (bodyPayload: Record<string, unknown>) => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(bodyPayload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Failed to resend invoice');
+      return data;
+    };
+
+    try {
+      const useClientPdf = Boolean(pdfBase64 && pdfBase64.length <= 750_000);
+      try {
+        return await postResend(useClientPdf ? { pdfBase64 } : {});
+      } catch (err: any) {
+        // Retry without large pdfBase64 payload if reverse proxy/network rejects body size (e.g. 413 without CORS -> Failed to fetch)
+        if (useClientPdf) {
+          return await postResend({});
+        }
+        throw err;
+      }
+    } catch (error: any) {
+      return rejectWithValue(error?.message || 'Failed to resend invoice');
+    }
   }
-});
+);
 
 export const fetchEventAttendees = createAsyncThunk('bookings/fetchEventAttendees', async (eventId: string | undefined, { rejectWithValue }) => {
   try {

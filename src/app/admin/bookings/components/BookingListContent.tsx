@@ -41,6 +41,7 @@ import {
   Booking
 } from "@/redux/slices/admin/bookingSlice";
 import { InvoiceTemplate } from "@/app/(frontEnd)/profile/components/InvoiceTemplate";
+import { resolveAccommodationCharges } from "@/utils/accommodation";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import toast from "react-hot-toast";
@@ -89,15 +90,22 @@ const BookingListContent: React.FC = () => {
       }
 
       // Fetch transaction to get real transactionRef
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/admin/transactions`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      let matchedTxn: any = null;
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/admin/transactions`, {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const allTxns = data.data || [];
+          matchedTxn = allTxns.find((t: any) => t.bookingId?._id === (fullBooking._id || (fullBooking as any).id) || t.bookingId === (fullBooking._id || (fullBooking as any).id));
         }
-      });
-      const data = await res.json();
-      const allTxns = data.data || [];
-      const matchedTxn = allTxns.find((t: any) => t.bookingId?._id === (fullBooking._id || (fullBooking as any).id) || t.bookingId === (fullBooking._id || (fullBooking as any).id));
+      } catch (txErr) {
+        console.warn("Could not fetch transactions for resend invoice:", txErr);
+      }
       
       const rawTickets = Array.isArray(fullBooking.tickets) ? fullBooking.tickets : [];
       const bInfo = fullBooking.billingInfo || {};
@@ -111,6 +119,12 @@ const BookingListContent: React.FC = () => {
       const resolvedPhone = bInfo.phone || uInfo.mobile || uInfo.phone || "";
       const resolvedMemberId = uInfo.memberId || (bInfo as any).memberId || "";
 
+      const resolvedAccommodation = resolveAccommodationCharges(
+        (fullBooking as any).accommodationCharges || matchedTxn?.accommodationCharges,
+        fullBooking.totalAmount,
+        rawTickets
+      );
+
       const provisionalTxn = {
         id: fullBooking._id || (fullBooking as any).id,
         transactionRef: matchedTxn?.transactionRef || (fullBooking as any).transactionRef || "N/A",
@@ -121,6 +135,9 @@ const BookingListContent: React.FC = () => {
         status: fullBooking.paymentStatus,
         type: "Event",
         eventName: fullBooking.eventId?.title || 'Event',
+        eventStartDate: fullBooking.eventId?.startDate || (booking as any).eventId?.startDate || null,
+        includeAccommodation: Boolean((fullBooking as any).includeAccommodation || resolvedAccommodation > 0),
+        accommodationCharges: resolvedAccommodation,
         billingInfo: fullBooking.billingInfo,
         tickets: rawTickets.flatMap((t: any) => {
           const attList = Array.isArray(t?.attendees) ? t.attendees : [];
@@ -168,30 +185,30 @@ const BookingListContent: React.FC = () => {
       setDownloadingTxn(provisionalTxn);
 
       setTimeout(async () => {
-        const element = document.getElementById(`admin-booking-list-invoice-template-${booking._id}`);
+        let pdfBase64: string | undefined;
+        const element = document.getElementById(`admin-booking-list-invoice-template-${provisionalTxn.id}`);
         if (element) {
           try {
             const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true, windowWidth: 800 });
-            const imgData = canvas.toDataURL("image/png");
+            const imgData = canvas.toDataURL("image/jpeg", 0.85);
             const pdf = new jsPDF("p", "mm", "a4");
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-            
-            pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-            const pdfBase64 = pdf.output("datauristring");
 
-            await dispatch(resendBookingInvoice({ id: booking._id, pdfBase64 })).unwrap();
-            toast.success('Invoice resent successfully');
-          } catch (error: any) {
-            toast.error(error?.message || error || 'Failed to resend invoice');
-          } finally {
-            setResendingId(null);
-            setDownloadingTxn(null);
+            pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+            pdfBase64 = pdf.output("datauristring");
+          } catch (captureErr) {
+            console.warn("Could not capture list invoice template, falling back to backend PDF:", captureErr);
           }
-        } else {
+        }
+        try {
+          await dispatch(resendBookingInvoice({ id: booking._id, pdfBase64 })).unwrap();
+          toast.success('Invoice resent successfully');
+        } catch (error: any) {
+          toast.error(error?.message || error || 'Failed to resend invoice');
+        } finally {
           setResendingId(null);
           setDownloadingTxn(null);
-          toast.error("Failed to generate invoice template");
         }
       }, 500);
 
@@ -621,7 +638,7 @@ const BookingListContent: React.FC = () => {
       />
       
       {downloadingTxn && (
-        <div style={{ position: "absolute", top: "-9999px", left: "-9999px" }}>
+        <div style={{ position: "absolute", top: "-9999px", left: "-9999px", width: "800px" }}>
           <InvoiceTemplate 
             transaction={downloadingTxn} 
             user={downloadingTxn.user} 

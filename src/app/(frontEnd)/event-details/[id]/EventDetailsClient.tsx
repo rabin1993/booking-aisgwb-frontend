@@ -13,7 +13,9 @@ import { fetchMyMembership } from "@/redux/slices/frontEnd/membershipSlice";
 import { fetchFrontendBookings } from "@/redux/slices/frontEnd/bookingSlice";
 import { checkAuth } from "@/redux/slices/authSlice";
 import { Spinner } from "react-bootstrap";
+import { useSettingsContext } from "@/context/useSettingsContext";
 import dayjs from "dayjs";
+import { getAccommodationVenueNote, isAccommodationAvailable } from "@/utils/accommodation";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import Swal from "sweetalert2";
 import { Icon as IconifyIcon } from "@iconify/react";
@@ -31,14 +33,24 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
     const { myMembership } = useSelector((state: RootState) => state.frontendMembership);
     const { bookings } = useSelector((state: RootState) => state.frontendBooking);
     const [quantities, setQuantities] = useState<Record<string, number>>({});
+    const [includeAccommodation, setIncludeAccommodation] = useState(false);
     const [bannerImg, setBannerImg] = useState<string>("");
     const router = useRouter();
+    const { setting } = useSettingsContext();
+    const rawAccommodationCharge = setting("general.accommodation_charges", "0");
+    const accommodationCharges = Math.max(
+        0,
+        Number(String(rawAccommodationCharge ?? "0").replace(/[^\d.]/g, "")) || 0
+    );
+    const accommodationAvailableDate = setting("general.available_date", "");
+    const showAccommodationSection = isAccommodationAvailable(accommodationAvailableDate);
 
     // Reset selected quantities if user logs out without completing payment
     const prevAuthRef = React.useRef<boolean>(isUserLoggedIn);
     React.useEffect(() => {
         if (prevAuthRef.current && !isUserLoggedIn) {
             setQuantities({});
+            setIncludeAccommodation(false);
             if (typeof window !== "undefined") {
                 sessionStorage.removeItem("checkoutData");
                 localStorage.removeItem("checkoutData");
@@ -78,6 +90,9 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                                 if (tId) initialQuantities[tId] = t.quantity;
                             });
                             setQuantities(initialQuantities);
+                        }
+                        if (typeof data.includeAccommodation === "boolean") {
+                            setIncludeAccommodation(data.includeAccommodation);
                         }
                     }
                 } catch (e) {
@@ -353,6 +368,9 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
     const totalPrice = validTickets.reduce((acc, t) => {
         return acc + (quantities[t.id] || 0) * t.price;
     }, 0);
+    const effectiveIncludeAccommodation = showAccommodationSection && includeAccommodation;
+    const appliedAccommodationCharge = effectiveIncludeAccommodation ? accommodationCharges : 0;
+    const netTotalPrice = totalPrice + appliedAccommodationCharge;
 
     const formatCurrency = (val: number) => {
         return "₹" + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -562,6 +580,37 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                                                     <span>Total: {formatCurrency(totalPrice)}</span>
                                                 </div>
 
+                                                {showAccommodationSection && (
+                                                    <div className="p-2 rounded-2 border bg-light mb-3">
+                                                        <label
+                                                            htmlFor="accommodationChargesCheckbox"
+                                                            className="d-flex align-items-start gap-2 mb-0 text-start"
+                                                            style={{ cursor: "pointer" }}
+                                                        >
+                                                            <input
+                                                                id="accommodationChargesCheckbox"
+                                                                type="checkbox"
+                                                                className="form-check-input mt-1 flex-shrink-0"
+                                                                checked={effectiveIncludeAccommodation}
+                                                                onChange={(e) => setIncludeAccommodation(e.target.checked)}
+                                                            />
+                                                            <span className="small text-dark">
+                                                                <b>Overnight Accommodation Charges:</b>{" "}
+                                                                <span className="fw-bold text-primary">
+                                                                    {formatCurrency(accommodationCharges)}
+                                                                </span>
+                                                                <br />
+                                                                <span className="text-muted">{getAccommodationVenueNote(event?.startDate)}</span>
+                                                            </span>
+                                                        </label>
+                                                    </div>
+                                                )}
+
+                                                <div className="d-flex justify-content-between align-items-center py-2 px-2 mb-3 rounded-2 bg-primary bg-opacity-10 border border-primary border-opacity-25 fw-bold text-dark">
+                                                    <span>Net Amount:</span>
+                                                    <span className="text-primary fs-5">{formatCurrency(netTotalPrice)}</span>
+                                                </div>
+
                                         {isUserLoggedIn ? (
                                         <button
                                             type="button"
@@ -649,7 +698,10 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                                                     },
                                                     userId: user?._id || user?.id || null,
                                                     totalQuantity,
-                                                    totalPrice,
+                                                    ticketTotalPrice: totalPrice,
+                                                    includeAccommodation: effectiveIncludeAccommodation,
+                                                    accommodationCharges: appliedAccommodationCharge,
+                                                    totalPrice: netTotalPrice,
                                                     tickets: selectedTickets.map(t => ({
                                                         ...t,
                                                         quantity: quantities[t.id]
@@ -684,7 +736,10 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                                                             venue: event?.venueLocation || "",
                                                         },
                                                         totalQuantity,
-                                                        totalPrice,
+                                                        ticketTotalPrice: totalPrice,
+                                                        includeAccommodation: effectiveIncludeAccommodation,
+                                                        accommodationCharges: appliedAccommodationCharge,
+                                                        totalPrice: netTotalPrice,
                                                         tickets: selectedTickets.map(t => ({
                                                             ...t,
                                                             quantity: quantities[t.id]

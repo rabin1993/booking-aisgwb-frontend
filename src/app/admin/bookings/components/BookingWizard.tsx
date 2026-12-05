@@ -18,6 +18,7 @@ import { fetchUsers } from "@/redux/slices/admin/userSlice";
 import { fetchGroups } from "@/redux/slices/admin/groupSlice";
 import { fetchTickets } from "@/redux/slices/admin/ticketSlice";
 import { createBooking, fetchBookingById, updateBooking, fetchEventAttendees, fetchUserMembership } from "@/redux/slices/admin/bookingSlice";
+import { getAccommodationChargeLabel, resolveAccommodationCharges } from "@/utils/accommodation";
 import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 const Select = dynamic(() => import("react-select"), { ssr: false });
@@ -45,6 +46,11 @@ const BookingWizard = () => {
   const underAgeNote = setting('general.under_age_note') || setting('under_age_note') || '';
   const agedAboveLimit = parseInt(setting('general.aged_above', '70')) || 70;
   const aboveAgeNote = setting('general.aged_above_note') || setting('aged_above_note') || '';
+  const rawAccommodationCharge = setting('general.accommodation_charges', '0');
+  const accommodationCharges = Math.max(
+    0,
+    Number(String(rawAccommodationCharge ?? '0').replace(/[^\d.]/g, '')) || 0
+  );
   const todayStr = dayjs().format("YYYY-MM-DD");
 
   const calculateAgeFromDob = (dobString: string): string => {
@@ -129,6 +135,7 @@ const BookingWizard = () => {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [ticketSelections, setTicketSelections] = useState<{ [key: string]: number }>({});
+  const [includeAccommodation, setIncludeAccommodation] = useState(false);
   const [userMembership, setUserMembership] = useState<any>(null);
   
   const [billingInfo, setBillingInfo] = useState({ firstName: "", lastName: "", email: "", phone: "" });
@@ -200,6 +207,12 @@ const BookingWizard = () => {
           
           setTicketSelections(initSelections);
           setAttendees(initAttendees);
+          setIncludeAccommodation(
+            Boolean(
+              booking.includeAccommodation ||
+                resolveAccommodationCharges(booking.accommodationCharges, booking.totalAmount, booking.tickets) > 0
+            )
+          );
           
           // Pre-fetch tickets for the event
           dispatch(fetchTickets(booking.eventId?._id || booking.eventId));
@@ -752,12 +765,18 @@ const BookingWizard = () => {
     return total;
   };
 
-  const calculateTotal = () => {
+  const appliedAccommodationCharge = includeAccommodation ? accommodationCharges : 0;
+
+  const calculateTicketTotal = () => {
     let total = 0;
     Object.keys(ticketSelections).forEach(id => {
       total += calculateSubtotal(id);
     });
     return total;
+  };
+
+  const calculateTotal = () => {
+    return calculateTicketTotal() + appliedAccommodationCharge;
   };
 
   const openPaymentModal = () => {
@@ -869,6 +888,8 @@ const BookingWizard = () => {
         phone: billingInfo.phone
       },
       tickets: payloadTickets,
+      includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+      accommodationCharges: appliedAccommodationCharge,
       paymentMethod: finalPaymentMethod,
       transactionRef: finalTransactionRef,
       totalAmount: totalAmount,
@@ -878,6 +899,8 @@ const BookingWizard = () => {
         description: `Admin Booking for ${selectedEvent?.title || 'Event'}`,
         paymentMethod: finalPaymentMethod,
         amount: totalAmount,
+        includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+        accommodationCharges: appliedAccommodationCharge,
         userId: selectedUserId,
         eventId: selectedEventId,
         transactionRef: finalTransactionRef,
@@ -905,6 +928,9 @@ const BookingWizard = () => {
           status: payload.paymentStatus,
           type: "Event Ticket",
           eventName: selectedEvent?.title,
+          eventStartDate: selectedEvent?.startDate || null,
+          includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+          accommodationCharges: appliedAccommodationCharge,
           billingInfo: payload.billingInfo,
           user: {
             name: `${billingInfo.firstName} ${billingInfo.lastName}`.trim() || selectedUser?.name || ((selectedUser as any)?.firstName ? `${(selectedUser as any).firstName} ${(selectedUser as any).lastName || ''}`.trim() : '') || "",
@@ -958,26 +984,50 @@ const BookingWizard = () => {
           const element = document.getElementById("admin-invoice-template-container");
           const token = typeof window !== 'undefined' ? localStorage.getItem('token') || sessionStorage.getItem('token') : null;
           
-          if (element && provisionalTxn.id !== "pending") {
-            try {
-              const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true, windowWidth: 800, logging: true });
-              const imgData = canvas.toDataURL("image/png");
-              const pdf = new jsPDF("p", "mm", "a4");
-              const pdfWidth = pdf.internal.pageSize.getWidth();
-              const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-              pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-              const pdfBase64 = pdf.output('datauristring');
-              
-              await fetch(`${API_URL}/admin/bookings/${provisionalTxn.id}/resend-invoice`, {
+          if (provisionalTxn.id !== "pending") {
+            let pdfBase64: string | undefined;
+            if (element) {
+              try {
+                const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true, windowWidth: 800, logging: false });
+                const imgData = canvas.toDataURL("image/jpeg", 0.85);
+                const pdf = new jsPDF("p", "mm", "a4");
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+                const generated = pdf.output('datauristring');
+                if (generated.length <= 750_000) {
+                  pdfBase64 = generated;
+                }
+              } catch (captureErr) {
+                console.warn("Failed to capture admin invoice PDF, falling back to backend PDF:", captureErr);
+              }
+            }
+
+            const sendInvoiceReq = async (bodyObj: Record<string, unknown>) => {
+              const res = await fetch(`${API_URL}/admin/bookings/${provisionalTxn.id}/resend-invoice`, {
                 method: 'POST',
-                headers: { 
+                headers: {
                   'Content-Type': 'application/json',
                   ...(token ? { Authorization: `Bearer ${token}` } : {})
                 },
-                body: JSON.stringify({ pdfBase64 })
+                body: JSON.stringify(bodyObj)
               });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res;
+            };
+
+            try {
+              await sendInvoiceReq(pdfBase64 ? { pdfBase64 } : {});
             } catch (err) {
-              console.error("Failed to generate/upload admin invoice PDF", err);
+              if (pdfBase64) {
+                try {
+                  await sendInvoiceReq({});
+                } catch (retryErr) {
+                  console.error("Failed to resend admin invoice PDF on fallback:", retryErr);
+                }
+              } else {
+                console.error("Failed to generate/upload admin invoice PDF", err);
+              }
             }
           }
           
@@ -1199,14 +1249,38 @@ const BookingWizard = () => {
                   )}
 
                   {activeTickets.length > 0 && !eventRegClosed && (
-                    <div className="d-flex justify-content-between align-items-center mt-4 border-top pt-3">
-                      <h5 className="fw-bold text-dark m-0">
-                        Total Quantity: {Object.values(ticketSelections).reduce((a, b) => a + b, 0)}
-                      </h5>
-                      <h5 className="fw-bold text-dark m-0">
-                        Total Price: ₹{Object.keys(ticketSelections).reduce((acc, ticketId) => acc + calculateSubtotal(ticketId), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                      </h5>
-                    </div>
+                    <>
+                      <div className="d-flex justify-content-between align-items-center mt-4 border-top pt-3">
+                        <h5 className="fw-bold text-dark m-0">
+                          Total Quantity: {Object.values(ticketSelections).reduce((a, b) => a + b, 0)}
+                        </h5>
+                        <h5 className="fw-bold text-dark m-0">
+                          Total Price: ₹{calculateTicketTotal().toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </h5>
+                      </div>
+                      <div className="p-3 rounded-2 border bg-light mt-3">
+                        <Form.Check
+                          type="checkbox"
+                          id="adminAccommodationCheckbox"
+                          checked={includeAccommodation}
+                          onChange={(e) => setIncludeAccommodation(e.target.checked)}
+                          label={
+                            <span className="text-dark">
+                              <strong style={{ whiteSpace: "pre-line" }}>{getAccommodationChargeLabel(selectedEvent?.startDate)}</strong>{" "}
+                              <span className="fw-bold text-primary">
+                                ₹{accommodationCharges.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              </span>
+                            </span>
+                          }
+                        />
+                      </div>
+                      <div className="d-flex justify-content-between align-items-center mt-3 p-2 rounded-2 bg-primary bg-opacity-10 border border-primary border-opacity-25">
+                        <h5 className="fw-bold text-dark m-0">Net Amount:</h5>
+                        <h5 className="fw-bold text-primary m-0">
+                          ₹{calculateTotal().toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        </h5>
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -1446,6 +1520,17 @@ const BookingWizard = () => {
                         ));
                       })}
 
+                      {appliedAccommodationCharge > 0 && (
+                        <div className="mb-3 text-muted small">
+                          <div className="d-flex justify-content-between">
+                            <span style={{ whiteSpace: "pre-line" }}>{getAccommodationChargeLabel(selectedEvent?.startDate)}</span>
+                            <span className="fw-semibold text-dark">
+                              ₹{appliedAccommodationCharge.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
                       <hr className="my-4" style={{ borderColor: "#dee2e6" }} />
                       
                       <div className="d-flex justify-content-between fw-bold text-dark fs-5">
@@ -1512,7 +1597,7 @@ const BookingWizard = () => {
       </Modal>
 
       {downloadingTxn && (
-        <div style={{ position: "absolute", left: "-9999px", top: "-9999px" }}>
+        <div style={{ position: "absolute", left: "-9999px", top: "-9999px", width: "800px" }}>
           <InvoiceTemplate 
             transaction={downloadingTxn} 
             user={(downloadingTxn as any)?.user || { 

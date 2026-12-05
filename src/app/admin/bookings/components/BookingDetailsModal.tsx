@@ -11,6 +11,7 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { InvoiceTemplate } from "@/app/(frontEnd)/profile/components/InvoiceTemplate";
 import { TicketTemplate } from "@/app/(frontEnd)/profile/components/TicketTemplate";
+import { getAccommodationChargeLabel, resolveAccommodationCharges } from "@/utils/accommodation";
 
 interface BookingDetailsModalProps {
   show: boolean;
@@ -62,15 +63,22 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
       }
 
       // Fetch transaction to get real transactionRef
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/admin/transactions`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      let matchedTxn: any = null;
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/admin/transactions`, {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const allTxns = data.data || [];
+          matchedTxn = allTxns.find((t: any) => t.bookingId?._id === (fullBooking._id || (fullBooking as any).id) || t.bookingId === (fullBooking._id || (fullBooking as any).id));
         }
-      });
-      const data = await res.json();
-      const allTxns = data.data || [];
-      const matchedTxn = allTxns.find((t: any) => t.bookingId?._id === (fullBooking._id || (fullBooking as any).id) || t.bookingId === (fullBooking._id || (fullBooking as any).id));
+      } catch (txErr) {
+        console.warn("Could not fetch transactions for resend invoice in modal:", txErr);
+      }
       
       const rawTickets = Array.isArray(fullBooking.tickets) ? fullBooking.tickets : [];
       const bInfo = fullBooking.billingInfo || {};
@@ -84,6 +92,12 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
       const resolvedPhone = bInfo.phone || uInfo.mobile || uInfo.phone || "";
       const resolvedMemberId = uInfo.memberId || (bInfo as any).memberId || "";
 
+      const resolvedAccommodation = resolveAccommodationCharges(
+        (fullBooking as any).accommodationCharges || matchedTxn?.accommodationCharges,
+        fullBooking.totalAmount,
+        rawTickets
+      );
+
       const provisionalTxn = {
         id: fullBooking._id || (fullBooking as any).id,
         transactionRef: matchedTxn?.transactionRef || (fullBooking as any).transactionRef || "N/A",
@@ -94,6 +108,9 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
         status: fullBooking.paymentStatus,
         type: "Event",
         eventName: fullBooking.eventId?.title || 'Event',
+        eventStartDate: fullBooking.eventId?.startDate || (booking as any).eventId?.startDate || null,
+        includeAccommodation: Boolean((fullBooking as any).includeAccommodation || resolvedAccommodation > 0),
+        accommodationCharges: resolvedAccommodation,
         billingInfo: fullBooking.billingInfo,
         tickets: rawTickets.flatMap((t: any) => {
           const attList = Array.isArray(t?.attendees) ? t.attendees : [];
@@ -141,31 +158,31 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
       setDownloadingTxn(provisionalTxn);
 
       setTimeout(async () => {
+        const bookingId = booking._id || (booking as any).id;
+        let pdfBase64: string | undefined;
         const element = document.getElementById("admin-booking-invoice-template");
         if (element) {
           try {
-            const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true, windowWidth: 800, logging: true });
-            const imgData = canvas.toDataURL("image/png");
+            const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true, windowWidth: 800, logging: false });
+            const imgData = canvas.toDataURL("image/jpeg", 0.85);
             const pdf = new jsPDF("p", "mm", "a4");
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-            
-            pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-            const pdfBase64 = pdf.output("datauristring");
 
-            const bookingId = booking._id || (booking as any).id;
-            await dispatch(resendBookingInvoice({ id: bookingId, pdfBase64 })).unwrap();
-            toast.success('Invoice resent successfully');
-          } catch (error: any) {
-            toast.error(error?.message || error || 'Failed to resend invoice');
-          } finally {
-            setIsResending(false);
-            setDownloadingTxn(null);
+            pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+            pdfBase64 = pdf.output("datauristring");
+          } catch (captureErr) {
+            console.warn("Could not capture modal invoice template, falling back to backend PDF:", captureErr);
           }
-        } else {
+        }
+        try {
+          await dispatch(resendBookingInvoice({ id: bookingId, pdfBase64 })).unwrap();
+          toast.success('Invoice resent successfully');
+        } catch (error: any) {
+          toast.error(error?.message || error || 'Failed to resend invoice');
+        } finally {
           setIsResending(false);
           setDownloadingTxn(null);
-          toast.error("Failed to generate invoice template");
         }
       }, 2000);
 
@@ -344,6 +361,26 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
             <div className="fw-semibold text-dark mb-1">Event</div>
             <div className="text-muted">{eventTitle}</div>
           </div>
+          {(() => {
+            const modalAccommodationCharge = resolveAccommodationCharges(
+              (booking as any).accommodationCharges,
+              booking.totalAmount,
+              booking.tickets
+            );
+            if (modalAccommodationCharge <= 0) return null;
+            return (
+              <div className="col-md-12 mb-3">
+                <div className="p-2 rounded bg-light border d-flex justify-content-between align-items-center">
+                  <span className="fw-semibold text-dark" style={{ whiteSpace: 'pre-line' }}>
+                    {getAccommodationChargeLabel((booking as any).eventId?.startDate)}
+                  </span>
+                  <span className="fw-bold text-primary">
+                    ₹{modalAccommodationCharge.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         <h6 className="fw-semibold mb-3 fs-16">Attendee List</h6>

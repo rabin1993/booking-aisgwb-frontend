@@ -12,6 +12,7 @@ import dayjs from "dayjs";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { InvoiceTemplate } from "./InvoiceTemplate";
+import { resolveAccommodationCharges } from "@/utils/accommodation";
 
 interface TransactionItem {
   id: string;
@@ -22,6 +23,10 @@ interface TransactionItem {
   amount: string;
   status: "Success" | "Processing" | "Failed";
   type: string;
+  eventName?: string;
+  eventStartDate?: string | Date | null;
+  includeAccommodation?: boolean;
+  accommodationCharges?: number;
   quantity: number;
   unitPrice: string;
 }
@@ -55,7 +60,13 @@ const Transactions = () => {
     const bookingTickets = booking?.tickets || (typeof t.bookingId === 'object' ? t.bookingId.tickets : null);
 
     let mappedTickets: any[] = [];
-    
+    const explicitAccommodation =
+      t.accommodationCharges ??
+      booking?.accommodationCharges ??
+      (typeof t.bookingId === "object" ? t.bookingId?.accommodationCharges : 0) ??
+      0;
+    let resolvedAccommodation = Number(explicitAccommodation) || 0;
+
     if (bookingTickets && bookingTickets.length > 0) {
       mappedTickets = bookingTickets.map((bt: any) => {
          const tQty = bt.quantity || 1;
@@ -67,6 +78,7 @@ const Transactions = () => {
            totalPrice: tPrice === 0 ? "₹ 0" : `₹ ${(Number(tPrice) * tQty).toFixed(2)}`
          };
       });
+      resolvedAccommodation = resolveAccommodationCharges(explicitAccommodation, rawAmount, mappedTickets);
     } else {
       const fbQty = t.quantity || 1;
       const fbUnitPrice = fbQty > 0 ? (rawAmount / fbQty) : rawAmount;
@@ -98,6 +110,13 @@ const Transactions = () => {
       status: t.status === 'Success' ? 'Success' : (t.status === 'Failed' ? 'Failed' : 'Processing'),
       type: t.type === 'EVENT' ? 'EVENT' : (t.type === 'MEMBERSHIP' ? 'MEMBERSHIP' : t.type || 'EVENT'),
       eventName: eventName,
+      eventStartDate:
+        t.eventId?.startDate ||
+        (booking as any)?.eventId?.startDate ||
+        (typeof t.bookingId === "object" ? (t.bookingId as any)?.eventId?.startDate : null) ||
+        null,
+      includeAccommodation: resolvedAccommodation > 0,
+      accommodationCharges: resolvedAccommodation,
       tickets: mappedTickets,
       quantity: qty,
       unitPrice: `₹ ${unitPrice}`,

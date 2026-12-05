@@ -3,6 +3,7 @@
 import React from 'react';
 import { Icon as IconifyIcon } from '@iconify/react';
 import { Tooltip, OverlayTrigger } from 'react-bootstrap';
+import { getAccommodationVenueNote } from '@/utils/accommodation';
 
 interface EventDetails {
     title: string;
@@ -23,6 +24,8 @@ interface BookingSummaryProps {
     eventDetails: EventDetails;
     totalPersons: number;
     tickets?: Ticket[];
+    accommodationCharge?: number;
+    eventStartDate?: string | Date | null;
     totalAmount: number;
     onProceed: () => void;
     isProcessing: boolean;
@@ -33,6 +36,8 @@ const BookingSummary: React.FC<BookingSummaryProps> = ({
     eventDetails, 
     totalPersons,
     tickets,
+    accommodationCharge = 0,
+    eventStartDate,
     totalAmount,
     onProceed,
     isProcessing,
@@ -101,6 +106,17 @@ const BookingSummary: React.FC<BookingSummaryProps> = ({
                                     <span className="fw-bold text-dark">x {totalPersons}</span>
                                 </div>
                             </>
+                        )}
+                        {accommodationCharge > 0 && (
+                            <div className="d-flex justify-content-between align-items-center mb-3 fs-sm">
+                                <span className="text-muted fw-medium">
+                                    Overnight Accommodation Charges{" "}
+                                    <span className="d-block small">{getAccommodationVenueNote(eventStartDate)}</span>
+                                </span>
+                                <span className="fw-bold text-dark">
+                                    ₹{accommodationCharge.toLocaleString("en-IN")}
+                                </span>
+                            </div>
                         )}
                         <hr className="my-3 border-secondary border-opacity-25" />
                         <div className="d-flex justify-content-between align-items-center">

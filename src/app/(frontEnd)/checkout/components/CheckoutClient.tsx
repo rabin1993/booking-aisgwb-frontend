@@ -33,6 +33,9 @@ const CheckoutClient = () => {
     const { user } = useSelector((state: RootState) => state.frontendUser);
     
     const [tickets, setTickets] = useState<{name: string, quantity: number, price: number, id?: string, _id?: string}[]>([]);
+    const [includeAccommodation, setIncludeAccommodation] = useState(false);
+    const [accommodationCharge, setAccommodationCharge] = useState(0);
+    const [rawEventStartDate, setRawEventStartDate] = useState<string>("");
     
     const [pdfGenerationData, setPdfGenerationData] = useState<{bookingId: string, attendees: any[]} | null>(null);
 
@@ -63,16 +66,21 @@ const CheckoutClient = () => {
                         initialDate += `, ${data.event.startTime}`;
                     }
                     
+                    const baseTicketTotal = data.ticketTotalPrice ?? data.totalPrice ?? 0;
                     setEventDetails({
                         title: data.event.title || "Selected Event",
                         date: initialDate,
                         venue: data.event.venue || "",
-                        pricePerPerson: data.totalQuantity > 0 ? (data.totalPrice / data.totalQuantity) : 0
+                        pricePerPerson: data.totalQuantity > 0 ? (baseTicketTotal / data.totalQuantity) : 0
                     });
+                    setRawEventStartDate(data.event.date || "");
 
                     if (data.tickets) {
                         setTickets(data.tickets);
                     }
+                    const hasAccommodation = Boolean(data.includeAccommodation);
+                    setIncludeAccommodation(hasAccommodation);
+                    setAccommodationCharge(hasAccommodation ? (Number(data.accommodationCharges) || 0) : 0);
 
                     // Fetch up-to-date event data using Redux
                     if (data.event.id) {
@@ -262,7 +270,12 @@ const CheckoutClient = () => {
                 const data = JSON.parse(stored);
                 data.tickets = tickets;
                 data.totalQuantity = tickets.reduce((sum, t) => sum + t.quantity, 0);
-                data.totalPrice = tickets.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+                const ticketsTotal = tickets.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+                const extraAccommodation = includeAccommodation ? accommodationCharge : 0;
+                data.ticketTotalPrice = ticketsTotal;
+                data.includeAccommodation = includeAccommodation;
+                data.accommodationCharges = extraAccommodation;
+                data.totalPrice = ticketsTotal + extraAccommodation;
                 sessionStorage.setItem("checkoutData", JSON.stringify(data));
                 
                 if (data.event?.id) {
@@ -324,9 +337,11 @@ const CheckoutClient = () => {
         return result;
     }, [attendees, tickets, getTicketInfoForAttendee]);
 
-    const totalAmount = processedTickets.length > 0 
+    const appliedAccommodationCharge = includeAccommodation ? accommodationCharge : 0;
+    const ticketTotalAmount = processedTickets.length > 0 
         ? processedTickets.reduce((sum, t) => sum + (t.price * t.quantity), 0)
         : attendees.length * eventDetails.pricePerPerson;
+    const totalAmount = ticketTotalAmount + appliedAccommodationCharge;
 
     const handleProceedToPayment = async () => {
         try {
@@ -388,6 +403,8 @@ const CheckoutClient = () => {
                             }))
                         })),
                         totalAmount,
+                        includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+                        accommodationCharges: appliedAccommodationCharge,
                         paymentMethod: paymentMethodStr
                     };
 
@@ -411,6 +428,8 @@ const CheckoutClient = () => {
                         description: `${eventDetails.title} Registration Fee`,
                         paymentMethod: paymentMethodStr,
                         amount: totalAmount,
+                        includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+                        accommodationCharges: appliedAccommodationCharge,
                         userId: user?.id || user?._id || null,
                         eventId: checkoutData?.event?.id
                     };
@@ -423,9 +442,12 @@ const CheckoutClient = () => {
                         description: transactionData.description,
                         paymentMethod: transactionData.paymentMethod,
                         amount: `₹ ${totalAmount}`,
+                        includeAccommodation: Boolean(includeAccommodation && appliedAccommodationCharge > 0),
+                        accommodationCharges: appliedAccommodationCharge,
                         status: "Completed",
                         type: "Event Ticket",
                         eventName: eventDetails.title,
+                        eventStartDate: currentEvent?.startDate || rawEventStartDate || undefined,
                         user: user,
                         tickets: processedTickets.map(t => ({
                             name: t.name || "Event Ticket",
@@ -555,6 +577,8 @@ const CheckoutClient = () => {
                     eventDetails={eventDetails} 
                     totalPersons={attendees.length}
                     tickets={processedTickets as any}
+                    accommodationCharge={appliedAccommodationCharge}
+                    eventStartDate={currentEvent?.startDate || rawEventStartDate || undefined}
                     totalAmount={totalAmount}
                     onProceed={handleProceedToPayment}
                     isProcessing={isProcessing}
@@ -563,7 +587,7 @@ const CheckoutClient = () => {
             </div>
             
             {downloadingTxn && (
-                <div style={{ position: "absolute", left: "-9999px", top: "-9999px" }}>
+                <div style={{ position: "absolute", left: "-9999px", top: "-9999px", width: "800px" }}>
                     <InvoiceTemplate transaction={downloadingTxn} user={user} id="checkout-invoice-template-container" />
                     
                     {pdfGenerationData && pdfGenerationData.attendees.map((att, i) => (

@@ -2,6 +2,7 @@
 import React from "react";
 import { useSettingsContext } from "@/context/useSettingsContext";
 import Image from "next/image";
+import { getAccommodationChargeLabel, resolveAccommodationCharges } from "@/utils/accommodation";
 
 export interface TransactionTicket {
   name: string;
@@ -20,7 +21,10 @@ export interface TransactionItem {
   status: "Success" | "Processing" | "Failed" | string;
   type: string;
   eventName?: string;
+  eventStartDate?: string | Date | null;
   tickets?: TransactionTicket[];
+  includeAccommodation?: boolean;
+  accommodationCharges?: number;
   quantity: number;
   unitPrice: string;
 }
@@ -91,8 +95,42 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ transaction, u
     }
   }
 
+  const explicitAccommodation =
+    transaction?.accommodationCharges ??
+    (transaction as any)?.bookingId?.accommodationCharges ??
+    (transaction as any)?.booking?.accommodationCharges ??
+    0;
+  const accommodationCharge = resolveAccommodationCharges(
+    explicitAccommodation,
+    transaction?.amount,
+    transaction?.tickets
+  );
+
+  const resolvedEventStartDate =
+    transaction?.eventStartDate ??
+    (typeof (transaction as any)?.eventId === "object"
+      ? (transaction as any)?.eventId?.startDate
+      : undefined) ??
+    (typeof (transaction as any)?.bookingId?.eventId === "object"
+      ? (transaction as any)?.bookingId?.eventId?.startDate
+      : undefined) ??
+    (typeof (transaction as any)?.booking?.eventId === "object"
+      ? (transaction as any)?.booking?.eventId?.startDate
+      : undefined);
+
   return (
-    <div id={id || "invoice-template-container"} style={{ width: '800px', padding: '40px', backgroundColor: '#fff', color: '#333', fontFamily: 'sans-serif' }}>
+    <div
+      id={id || "invoice-template-container"}
+      style={{
+        width: '800px',
+        minWidth: '800px',
+        boxSizing: 'border-box',
+        padding: '40px',
+        backgroundColor: '#fff',
+        color: '#333',
+        fontFamily: 'sans-serif',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px' }}>
         <div>
           <Image
@@ -132,14 +170,21 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ transaction, u
         </p>
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '40px' }}>
+      <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginBottom: '40px' }}>
+        <colgroup>
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '40%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '20%' }} />
+        </colgroup>
         <thead>
           <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', width: '10%' }}>#</th>
-            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', width: '40%' }}>Pass For</th>
-            <th style={{ textAlign: 'center', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', width: '15%' }}>Qty</th>
-            <th style={{ textAlign: 'right', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', width: '15%' }}>Price</th>
-            <th style={{ textAlign: 'right', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', width: '20%' }}>Amount</th>
+            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase' }}>#</th>
+            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase' }}>Pass For</th>
+            <th style={{ textAlign: 'center', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase' }}>Qty</th>
+            <th style={{ textAlign: 'right', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase' }}>Price</th>
+            <th style={{ textAlign: 'right', padding: '12px 0', fontSize: '12px', color: '#6b7280', textTransform: 'uppercase' }}>Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -164,6 +209,37 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ transaction, u
               <td style={{ padding: '16px 0', textAlign: 'center', color: '#1f2937' }}>{transaction.quantity}</td>
               <td style={{ padding: '16px 0', textAlign: 'right', color: '#1f2937' }}>{transaction.unitPrice}</td>
               <td style={{ padding: '16px 0', textAlign: 'right', color: '#1f2937' }}>{transaction.amount}</td>
+            </tr>
+          )}
+          {accommodationCharge > 0 && (
+            <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
+              <td
+                colSpan={4}
+                style={{
+                  padding: '14px 12px 14px 0',
+                  color: '#1f2937',
+                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  whiteSpace: 'pre-line',
+                  wordBreak: 'break-word',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {getAccommodationChargeLabel(resolvedEventStartDate)}
+              </td>
+              <td
+                style={{
+                  padding: '14px 0',
+                  textAlign: 'right',
+                  color: '#1f2937',
+                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  whiteSpace: 'nowrap',
+                  verticalAlign: 'middle',
+                }}
+              >
+                ₹ {accommodationCharge.toFixed(2)}
+              </td>
             </tr>
           )}
         </tbody>

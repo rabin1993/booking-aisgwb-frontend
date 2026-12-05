@@ -50,6 +50,7 @@ import AttendeeModal from "./AttendeeModal";
 import AttendeeViewModal from "./AttendeeViewModal";
 import { TicketTemplate } from "@/app/(frontEnd)/profile/components/TicketTemplate";
 import { InvoiceTemplate } from "@/app/(frontEnd)/profile/components/InvoiceTemplate";
+import { resolveAccommodationCharges } from "@/utils/accommodation";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
@@ -298,6 +299,12 @@ const AttendeeListContent: React.FC = () => {
           const matchedTxn = allTxns?.find((t: any) => t.bookingId?._id === bookingIdStr || t.bookingId === bookingIdStr);
 
           const rawTickets = Array.isArray(fullBooking.tickets) ? fullBooking.tickets : [];
+          const resolvedAccommodation = resolveAccommodationCharges(
+            (fullBooking as any).accommodationCharges || matchedTxn?.accommodationCharges,
+            fullBooking.totalAmount,
+            rawTickets
+          );
+
           provisionalTxn = {
             id: fullBooking._id || (fullBooking as any).id,
             transactionRef: matchedTxn?.transactionRef || "N/A",
@@ -308,6 +315,9 @@ const AttendeeListContent: React.FC = () => {
             status: fullBooking.paymentStatus,
             type: "Event",
             eventName: fullBooking.eventId?.title || 'Event',
+            eventStartDate: fullBooking.eventId?.startDate || (attendee as any).eventId?.startDate || null,
+            includeAccommodation: Boolean(fullBooking.includeAccommodation || resolvedAccommodation > 0),
+            accommodationCharges: resolvedAccommodation,
             tickets: rawTickets.flatMap((t: any) => {
               const attList = Array.isArray(t?.attendees) ? t.attendees : [];
               const regularAttendees = attList.filter((a: any) => !(t.ticketName && (t.ticketName.includes('(Under') || t.ticketName.includes('(Aged'))));
