@@ -155,7 +155,7 @@ const LoginForm = () => {
       <div className="mb-3">
         <div className="d-flex justify-content-between align-items-center mb-1">
           <FormLabel className="mb-0 fs-14">
-            Email Or Mobile <span className="text-danger">*</span>
+            Email or Mobile <span className="text-danger">*</span>
           </FormLabel>
           {idType && (
             <Badge
@@ -200,7 +200,7 @@ const LoginForm = () => {
           </InputGroup.Text>
           <FormControl
             type="text"
-            placeholder="Email Or Mobile"
+            placeholder="Email or Mobile"
             autoComplete={otpSent ? "off" : "username"}
             value={identifier}
             disabled={otpSent}

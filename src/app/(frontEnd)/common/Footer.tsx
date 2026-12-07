@@ -14,7 +14,7 @@ const Footer = () => {
     <footer className="section-custom section-footer pt-5 pb-3">
       <Container>
         <Row className="g-4 justify-content-between">
-          <Col lg={4}>
+          <Col lg={6}>
             <h4>Quick link</h4>
             <ul className="footer-link">
               <li>
@@ -40,7 +40,7 @@ const Footer = () => {
                     rel={facebook ? "noopener noreferrer" : undefined}
                     aria-label="Facebook"
                   >
-                    <IconifyIcon icon="simple-icons:facebook" width="24" height="24" />
+                    <IconifyIcon icon="cib:facebook-f" width="24" height="24" />
                   </Link>
                 </li>
                 <li>
@@ -56,8 +56,7 @@ const Footer = () => {
               </ul>
             </div>
           </Col>
-          <Col lg={4}></Col>
-          <Col lg={4}>
+          <Col lg={6}>
             <h4 className="text-end">Get in touch</h4>
             <ul className="contact-info">
               <li>
@@ -88,7 +87,7 @@ const Footer = () => {
             <p className="copyright">{currentYear} © {META_DATA.description}</p>
           </Col>
           <Col lg={6}>
-            <p className="copyright text-end">Site Designed by {META_DATA.author}</p>
+            <p className="copyrightAuthor text-end">Site Designed by <Link href="https://dtechsystem.net">{META_DATA.author}</Link></p>
           </Col>
 
 
