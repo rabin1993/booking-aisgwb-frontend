@@ -197,7 +197,7 @@ const LoginForm = () => {
                     : "user"
               }
             />
-          </InputGroup.Text>
+          </InputGroup.Text> 
           <FormControl
             type="text"
             placeholder="Email or Mobile"
