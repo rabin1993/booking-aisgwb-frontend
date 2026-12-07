@@ -134,16 +134,18 @@ export const SettingsProvider = ({
 
   const syncDocumentMetadata = useCallback((items: WebsiteSettingItem[]) => {
     if (typeof document !== "undefined") {
-      // 1. Sync Dynamic Document Title
-      const siteTitle = getSettingValue(
-        items,
-        "setting('general.title')",
-        META_DATA.title,
-      );
-      if (siteTitle && typeof siteTitle === "string") {
-        const cleanTitle = siteTitle.trim();
-        if (cleanTitle) {
-          document.title = `${cleanTitle}`;
+      // 1. Sync Dynamic Document Title only when page metadata did not set one
+      if (!document.title || !document.title.trim()) {
+        const siteTitle = getSettingValue(
+          items,
+          "setting('general.title')",
+          META_DATA.description,
+        );
+        if (siteTitle && typeof siteTitle === "string") {
+          const cleanTitle = siteTitle.trim();
+          if (cleanTitle) {
+            document.title = cleanTitle;
+          }
         }
       }
 

@@ -6,8 +6,8 @@ import "@/assets/scss/app.scss";
 
 export const metadata: Metadata = {
   title: {
-    default: META_DATA.title,
-    template: `%s | ${META_DATA.title}`,
+    default: META_DATA.description,
+    template: `%s | ${META_DATA.description}`,
   },
   description: META_DATA.description,
   keywords: META_DATA.keywords,
