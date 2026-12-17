@@ -29,6 +29,7 @@ export type StateType = {
   value: number;
   suffix?: string;
   title: string;
+  href?: string;
 };
 
 export const stateData: StateType[] = [
@@ -36,25 +37,30 @@ export const stateData: StateType[] = [
     icon: "tabler:users",
     className: "bg-primary-subtle text-primary",
     value: 0,
-    title: "Total Users",
+    title: "Registered Users",
+    href: "/admin/users",
   },
   {
-    icon: "tabler:shield-check",
-    className: "bg-success-subtle text-success",
-    value: 0,
-    title: "OTP / 2FA Secured Users",
-  },
-  {
-    icon: "tabler:users-group",
+    icon: "tabler:ticket",
     className: "bg-info-subtle text-info",
     value: 0,
-    title: "User Groups & Roles",
+    title: "Total Bookings",
+    href: "/admin/bookings",
   },
   {
-    icon: "tabler:key",
+    icon: "tabler:user-check",
     className: "bg-warning-subtle text-warning",
     value: 0,
-    title: "Permission Modules",
+    title: "Total Attendees",
+    href: "/admin/attendees",
+  },
+  {
+    icon: "tabler:currency-rupee",
+    className: "bg-success-subtle text-success",
+    prefix: "₹",
+    value: 0,
+    title: "Total Payment Amount",
+    href: "/admin/transactions",
   },
 ];
 

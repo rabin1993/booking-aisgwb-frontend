@@ -357,12 +357,25 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
         });
     };
 
+    const getTicketSortRank = (ticket: any) => {
+        const name = String(ticket?.name || ticket?.ticketName || "").trim().toLowerCase();
+        if (/non[\s-]*member/.test(name)) return 1;
+        if (/member/.test(name)) return 0;
+        if (/resident/.test(name)) return 2;
+        if (/accompan/.test(name)) return 3;
+        return 4;
+    };
+
     const eventRegClosed = isEventRegistrationOver();
     const regCloseFormatted = parseDate(event?.registrationClose || event?.endDate)?.format('MMM DD, YYYY') || "";
-    const visibleTickets = eventRegClosed ? [] : tickets.filter(t => {
-        const status = getTicketDateStatus(t);
-        return !status.isDateOver && !status.isUpcoming;
-    });
+    const visibleTickets = eventRegClosed
+        ? []
+        : tickets
+              .filter(t => {
+                  const status = getTicketDateStatus(t);
+                  return !status.isDateOver && !status.isUpcoming;
+              })
+              .sort((a, b) => getTicketSortRank(a) - getTicketSortRank(b));
     const validTickets = visibleTickets.filter(t => !isTicketDisabled(t));
     const totalQuantity = validTickets.reduce((acc, t) => acc + (quantities[t.id] || 0), 0);
     const totalPrice = validTickets.reduce((acc, t) => {

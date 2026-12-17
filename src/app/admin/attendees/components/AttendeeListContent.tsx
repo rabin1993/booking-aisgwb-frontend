@@ -62,13 +62,12 @@ const AttendeeListContent: React.FC = () => {
   const underAgeLimit = parseInt(setting('general.under_age', '10')) || 10;
   const agedAboveLimit = parseInt(setting('general.aged_above', '70')) || 70;
 
-  const getDisplayTicketName = (att: any) => {
-    if (!att) return 'Event Pass';
-    const rawTicketName = att.ticketName || att.ticketId?.ticketName || 'Event Pass';
+  const parseAttendeeInfo = (att: any) => {
+    const rawTicketName = att?.ticketName || att?.ticketId?.ticketName || 'Event Pass';
     const cleanBase = rawTicketName.replace(/\s*\((Under|Aged)[^)]*\)/gi, '').trim();
 
-    let ageNum = parseInt(att.age);
-    if (isNaN(ageNum) && att.date_of_birth) {
+    let ageNum = parseInt(att?.age);
+    if (isNaN(ageNum) && att?.date_of_birth) {
       const dobParts = String(att.date_of_birth).split('-');
       if (dobParts.length >= 3) {
         const bYear = parseInt(dobParts[0], 10);
@@ -85,12 +84,51 @@ const AttendeeListContent: React.FC = () => {
       }
     }
 
+    const relationStr = String(att?.relation || '').trim();
     const isAccompanying = Boolean(
-      att.relation ||
+      (relationStr && !/^self$/i.test(relationStr)) ||
       cleanBase.toLowerCase().includes('accompany') ||
       rawTicketName.toLowerCase().includes('accompany') ||
-      att.isPrimary === false
+      att?.isPrimary === false ||
+      att?.isPrimary === 'false'
     );
+
+    return { rawTicketName, cleanBase, ageNum, isAccompanying };
+  };
+
+  const getAttendeeAgeLabel = (att: any): string => {
+    if (!att) return '-';
+    const { rawTicketName, ageNum, isAccompanying } = parseAttendeeInfo(att);
+    const reason = String(att.reason_waiver || '').trim();
+    const baseTicketPrice = Number(att.ticketId?.ticketPrice || 0);
+    const isPriceWaived = Number(att.ticketPrice) === 0 && baseTicketPrice > 0;
+
+    if (isAccompanying) {
+      if (!isNaN(ageNum)) {
+        return ageNum <= underAgeLimit ? `${underAgeLimit} & Below` : `Above ${underAgeLimit}`;
+      }
+      const isUnderByCondition =
+        new RegExp(`\\b${underAgeLimit}\\s*(?:OR|&)\\s*below\\b|\\bunder\\s*${underAgeLimit}\\b|\\bbelow\\b`, 'i').test(reason) ||
+        new RegExp(`\\b${underAgeLimit}\\s*(?:OR|&)\\s*below\\b|\\bunder\\s*${underAgeLimit}\\b`, 'i').test(rawTicketName) ||
+        att.is_waiver === 'yes' ||
+        isPriceWaived;
+      return isUnderByCondition ? `${underAgeLimit} & Below` : `Above ${underAgeLimit}`;
+    }
+
+    if (!isNaN(ageNum)) {
+      return ageNum >= agedAboveLimit ? `${agedAboveLimit} & Above` : `Below ${agedAboveLimit}`;
+    }
+    const isAboveByCondition =
+      new RegExp(`\\b${agedAboveLimit}\\s*&\\s*above\\b|\\babove\\b`, 'i').test(reason) ||
+      new RegExp(`\\b${agedAboveLimit}\\s*&\\s*above\\b|\\baged\\s*${agedAboveLimit}\\b`, 'i').test(rawTicketName) ||
+      att.is_waiver === 'yes' ||
+      isPriceWaived;
+    return isAboveByCondition ? `${agedAboveLimit} & Above` : `Below ${agedAboveLimit}`;
+  };
+
+  const getDisplayTicketName = (att: any) => {
+    if (!att) return 'Event Pass';
+    const { cleanBase, ageNum, isAccompanying } = parseAttendeeInfo(att);
 
     const isUnderAge = isAccompanying && !isNaN(ageNum) && ageNum <= underAgeLimit;
     const isAboveAge = !isAccompanying && !isNaN(ageNum) && ageNum >= agedAboveLimit;
@@ -537,11 +575,20 @@ const AttendeeListContent: React.FC = () => {
           return <div className="fw-medium">{name}</div>;
         },
       }),
-      columnHelper.accessor((row) => row.eventId?.title, {
-        id: "event",
-        header: "Event",
+      // columnHelper.accessor((row) => row.eventId?.title, {
+      //   id: "event",
+      //   header: "Event",
+      //   cell: (info) => (
+      //     <div style={{ maxWidth: '220px', whiteSpace: 'normal', lineHeight: '1.4' }} className="text-muted">
+      //       {info.getValue() || "-"}
+      //     </div>
+      //   ),
+      // }),
+      columnHelper.accessor((row) => getAttendeeAgeLabel(row), {
+        id: "ageCategory",
+        header: "Age",
         cell: (info) => (
-          <div style={{ maxWidth: '220px', whiteSpace: 'normal', lineHeight: '1.4' }} className="text-muted">
+          <div style={{ maxWidth: '220px', whiteSpace: 'normal', lineHeight: '1.4' }} className="text-dark fw-medium">
             {info.getValue() || "-"}
           </div>
         ),
@@ -697,7 +744,7 @@ const AttendeeListContent: React.FC = () => {
         ),
       }),
     ],
-    [canDelete, canWrite, resendingTicketId]
+    [canDelete, canWrite, resendingTicketId, underAgeLimit, agedAboveLimit]
   );
 
   const filteredAttendees = useMemo(() => {

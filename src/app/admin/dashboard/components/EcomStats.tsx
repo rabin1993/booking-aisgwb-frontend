@@ -2,13 +2,14 @@
 
 import { Icon as IconifyIcon } from "@iconify/react";
 import clsx from "clsx";
+import Link from "next/link";
 import { Card, CardBody } from "react-bootstrap";
 import CountUp from "react-countup";
-import { stateData } from "./data";
+import { StateType } from "./data";
 
-const EcomStats = ({ item }: { item: (typeof stateData)[0] }) => {
-  return (
-    <Card>
+const EcomStats = ({ item }: { item: StateType }) => {
+  const cardContent = (
+    <Card className="h-100">
       <CardBody>
         <div className="d-flex justify-content-between align-items-center">
           <div className="avatar fs-60 avatar-img-size flex-shrink-0">
@@ -26,11 +27,11 @@ const EcomStats = ({ item }: { item: (typeof stateData)[0] }) => {
               {" "}
               {item?.prefix}
               <CountUp
-                duration={1}
+                key={`${item.title}-${item.value}`}
+                duration={0.8}
+                separator=","
                 decimals={Number.isInteger(item.value) ? 0 : 2}
                 end={item.value}
-                enableScrollSpy
-                scrollSpyOnce
               />
               {item?.suffix}
             </h3>
@@ -42,6 +43,16 @@ const EcomStats = ({ item }: { item: (typeof stateData)[0] }) => {
       </CardBody>
     </Card>
   );
+
+  if (item.href) {
+    return (
+      <Link href={item.href} className="text-decoration-none d-block h-100">
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return cardContent;
 };
 
 export default EcomStats;
