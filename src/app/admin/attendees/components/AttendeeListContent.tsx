@@ -140,6 +140,19 @@ const AttendeeListContent: React.FC = () => {
       : (cleanBase || 'Event Pass');
   };
 
+  const getPassForLabel = (att: any): string => {
+    if (!att) return '-';
+    const { rawTicketName, cleanBase, isAccompanying } = parseAttendeeInfo(att);
+    const name = `${cleanBase} ${rawTicketName}`.toLowerCase();
+
+    if (isAccompanying || /accompan/.test(name)) return 'Accompanying Person';
+    if (/resident/.test(name)) return 'Residents';
+    if (/non[\s-]*member/.test(name)) return 'Non Member';
+    if (/member/.test(name)) return 'Member';
+
+    return cleanBase || 'Event Pass';
+  };
+
   // Filtering state
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -584,6 +597,15 @@ const AttendeeListContent: React.FC = () => {
       //     </div>
       //   ),
       // }),
+      columnHelper.accessor((row) => getPassForLabel(row), {
+        id: "passFor",
+        header: "Pass For",
+        cell: (info) => (
+          <div style={{ maxWidth: '220px', whiteSpace: 'normal', lineHeight: '1.4' }} className="text-dark fw-medium">
+            {info.getValue() || "-"}
+          </div>
+        ),
+      }),
       columnHelper.accessor((row) => getAttendeeAgeLabel(row), {
         id: "ageCategory",
         header: "Age",
@@ -593,35 +615,35 @@ const AttendeeListContent: React.FC = () => {
           </div>
         ),
       }),
-      columnHelper.accessor("paymentStatus", {
-        header: "Status",
-        cell: (info) => {
-          const status = info.getValue();
-          let bg = "secondary";
-          let text = "secondary";
-          if (status === "Success") { bg = "success-subtle"; text = "success"; }
-          if (status === "Pending") { bg = "warning-subtle"; text = "warning"; }
-          if (status === "Failed") { bg = "danger-subtle"; text = "danger"; }
-          return (
-            <Badge bg={bg} className={`text-${text} px-3 py-1 fw-medium rounded-pill`} style={{ fontSize: '12px' }}>
-              {status}
-            </Badge>
-          );
-        },
-      }),
-      columnHelper.accessor("checkInTime", {
-        header: "Check-in Time",
-        cell: (info) => {
-          const val = info.getValue();
-          if (!val) return <div className="text-muted">-</div>;
-          return (
-            <div>
-              <div className="fw-medium text-dark">{dayjs(val).format("MMM DD, YYYY")}</div>
-              <div className="text-muted small">{dayjs(val).format("hh:mm A")}</div>
-            </div>
-          );
-        },
-      }),
+      // columnHelper.accessor("paymentStatus", {
+      //   header: "Status",
+      //   cell: (info) => {
+      //     const status = info.getValue();
+      //     let bg = "secondary";
+      //     let text = "secondary";
+      //     if (status === "Success") { bg = "success-subtle"; text = "success"; }
+      //     if (status === "Pending") { bg = "warning-subtle"; text = "warning"; }
+      //     if (status === "Failed") { bg = "danger-subtle"; text = "danger"; }
+      //     return (
+      //       <Badge bg={bg} className={`text-${text} px-3 py-1 fw-medium rounded-pill`} style={{ fontSize: '12px' }}>
+      //         {status}
+      //       </Badge>
+      //     );
+      //   },
+      // }),
+      // columnHelper.accessor("checkInTime", {
+      //   header: "Check-in Time",
+      //   cell: (info) => {
+      //     const val = info.getValue();
+      //     if (!val) return <div className="text-muted">-</div>;
+      //     return (
+      //       <div>
+      //         <div className="fw-medium text-dark">{dayjs(val).format("MMM DD, YYYY")}</div>
+      //         <div className="text-muted small">{dayjs(val).format("hh:mm A")}</div>
+      //       </div>
+      //     );
+      //   },
+      // }),
       columnHelper.accessor("ticketStatus", {
         header: "Pass Status",
         cell: (info) => {
