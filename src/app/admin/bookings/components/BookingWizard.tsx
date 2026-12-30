@@ -241,7 +241,7 @@ const BookingWizard = () => {
           if (data) {
             const valid = data.filter((a: any) => {
               const aEventId = a.eventId?._id || a.eventId?.id || a.eventId;
-              return aEventId === selectedEventId && a.ticketStatus !== 'Cancelled';
+              return aEventId === selectedEventId && a.ticketStatus !== 'Cancelled' && a.bookingId?.bookingStatus !== 'Cancelled';
             });
             setEventAttendees(valid);
           }

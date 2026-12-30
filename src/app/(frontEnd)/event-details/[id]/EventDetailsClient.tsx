@@ -250,6 +250,27 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
         return !status.isCartAvailable;
     };
 
+    const hasActivePrimaryBooking = () => {
+        const accPersonGroupId = process.env.NEXT_PUBLIC_ACCOMPANYING_PERSON_GROUP_ID;
+        const currentEventId = event?._id || event?.id;
+        for (const b of bookings || []) {
+            if (b.bookingStatus === 'Cancelled') continue;
+            const bEventId = b.eventId?._id || b.eventId?.id || b.eventId;
+            if (bEventId === currentEventId) {
+                for (const bt of b.tickets || []) {
+                    const bTicketId = bt.ticketId?._id || bt.ticketId?.id || bt.ticketId;
+                    const relatedTicket = tickets.find((t: any) => t._id === bTicketId || t.id === bTicketId);
+                    const tGroupId = (relatedTicket?.groupId as any)?._id || relatedTicket?.groupId;
+                    const isRelAccPerson = (relatedTicket as any)?.ticketName?.toLowerCase().includes('accompany') || (relatedTicket as any)?.name?.toLowerCase().includes('accompany');
+                    if ((tGroupId && tGroupId !== accPersonGroupId) && !isRelAccPerson) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+
     const updateQuantity = (id: string, delta: number) => {
         const ticketToAdd = tickets.find(t => t.id === id || t._id === id);
         
@@ -309,24 +330,7 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                     return;
                 }
                 
-                let hasPastPrimaryTicket = false;
-                for (const b of bookings || []) {
-                    const bEventId = b.eventId?._id || b.eventId?.id || b.eventId;
-                    const currentEventId = event?._id || event?.id;
-                    if (bEventId === currentEventId) {
-                        for (const bt of b.tickets || []) {
-                            const bTicketId = bt.ticketId?._id || bt.ticketId?.id || bt.ticketId;
-                            const relatedTicket = tickets.find((t: any) => t._id === bTicketId || t.id === bTicketId);
-                            const tGroupId = (relatedTicket?.groupId as any)?._id || relatedTicket?.groupId;
-                            const isRelAccPerson = (relatedTicket as any)?.ticketName?.toLowerCase().includes('accompany') || (relatedTicket as any)?.name?.toLowerCase().includes('accompany');
-                            if ((tGroupId && tGroupId !== accPersonGroupId) && !isRelAccPerson) {
-                                hasPastPrimaryTicket = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (hasPastPrimaryTicket) break;
-                }
+                const hasPastPrimaryTicket = hasActivePrimaryBooking();
                 
                 if (hasPastPrimaryTicket) {
                     Swal.fire({
@@ -639,24 +643,7 @@ const EventDetailsClient = ({ eventId }: { eventId: string }) => {
                                             onClick={() => {
                                                 const accPersonGroupId = process.env.NEXT_PUBLIC_ACCOMPANYING_PERSON_GROUP_ID;
 
-                                                let hasPastPrimaryTicket = false;
-                                                for (const b of bookings || []) {
-                                                    const bEventId = b.eventId?._id || b.eventId?.id || b.eventId;
-                                                    const currentEventId = event?._id || event?.id;
-                                                    if (bEventId === currentEventId) {
-                                                        for (const bt of b.tickets || []) {
-                                                            const bTicketId = bt.ticketId?._id || bt.ticketId?.id || bt.ticketId;
-                                                            const relatedTicket = tickets.find((t: any) => t._id === bTicketId || t.id === bTicketId);
-                                                            const ticketGroupId = (relatedTicket?.groupId as any)?._id || relatedTicket?.groupId;
-                                                            const isRelAccPerson = (relatedTicket as any)?.ticketName?.toLowerCase().includes('accompany') || (relatedTicket as any)?.name?.toLowerCase().includes('accompany');
-                                                            if ((ticketGroupId && ticketGroupId !== accPersonGroupId) && !isRelAccPerson) {
-                                                                hasPastPrimaryTicket = true;
-                                                                break;
-                                                            }
-                                                        }
-                                                    }
-                                                    if (hasPastPrimaryTicket) break;
-                                                }
+                                                const hasPastPrimaryTicket = hasActivePrimaryBooking();
 
                                                 // Collect selected tickets
                                                 const selectedTickets = validTickets.filter(t => (quantities[t.id] || 0) > 0);

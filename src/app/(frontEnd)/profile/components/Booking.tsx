@@ -58,6 +58,11 @@ const Booking = () => {
 
 
   const handleDownloadTicket = async (bookingId: string, attendeeId: string, attendeeObj: any, eventDetails: any, ticketObj: any) => {
+    const parentBooking = bookings.find((b: any) => b._id === bookingId || b.id === bookingId);
+    if (parentBooking?.bookingStatus === "Cancelled" || attendeeObj?.ticketStatus === "Cancelled") {
+      toast.error("This pass has been cancelled and cannot be downloaded.");
+      return;
+    }
     setIsDownloading(attendeeId);
     
     // Set the state so the hidden TicketTemplate mounts
@@ -127,7 +132,9 @@ const Booking = () => {
           return sameTicket && sameName;
         });
 
-        const ticketStatus = a.ticketStatus || matched?.ticketStatus || "Unused";
+        const ticketStatus = b.bookingStatus === "Cancelled"
+          ? "Cancelled"
+          : (a.ticketStatus || matched?.ticketStatus || "Unused");
         const isPrimaryAttendee = a.isPrimary !== undefined 
           ? Boolean(a.isPrimary) 
           : (matched?.isPrimary !== undefined ? Boolean(matched.isPrimary) : (!isAccTicket && (!a.relation || a.relation.toLowerCase() === 'self')));
@@ -158,7 +165,9 @@ const Booking = () => {
       venue: b.eventId?.venueLocation || "TBD",
       attendeesCount: Array.isArray(b.tickets) ? b.tickets.reduce((acc: number, t: any) => acc + (t.quantity || 1), 0) : 1,
       totalPrice: `₹ ${b.totalAmount || 0}`,
-      status: (b.paymentStatus === 'Completed' || b.paymentStatus === 'Failed' || b.paymentStatus === 'Free') ? b.paymentStatus : 'Pending',
+      status: b.bookingStatus === 'Cancelled'
+        ? 'Canceled'
+        : ((b.paymentStatus === 'Completed' || b.paymentStatus === 'Failed' || b.paymentStatus === 'Free') ? b.paymentStatus : 'Pending'),
       category: b.eventId?.category || "Event",
       rawBooking: {
         ...b,
@@ -213,6 +222,7 @@ const Booking = () => {
               <option value="pending">Pending</option>
               <option value="failed">Failed</option>
               <option value="free">Free</option>
+              <option value="canceled">Canceled</option>
             </select>
           </div>
         </div>
@@ -260,7 +270,13 @@ const Booking = () => {
                     <td>{ord.attendeesCount} Person(s)</td>
                     <td className="fw-bold text-dark">{ord.totalPrice}</td>
                     <td>
-                      <span className={`badge ${ord.status === 'Completed' || ord.status === 'Free' ? 'bg-success text-success border-success' : 'bg-warning text-warning border-warning'} bg-opacity-10 border border-opacity-25 px-2.5 py-1.5 rounded-pill`}>
+                      <span className={`badge ${
+                        ord.status === 'Completed' || ord.status === 'Free'
+                          ? 'bg-success text-success border-success'
+                          : ord.status === 'Canceled' || ord.status === 'Failed'
+                            ? 'bg-danger text-danger border-danger'
+                            : 'bg-warning text-warning border-warning'
+                      } bg-opacity-10 border border-opacity-25 px-2.5 py-1.5 rounded-pill`}>
                         {ord.status}
                       </span>
                     </td>
@@ -294,7 +310,13 @@ const Booking = () => {
           <div className="d-flex align-items-center justify-content-between mb-4 pb-3 border-bottom">
             <div className="d-flex align-items-center gap-3">
               <h6 className="mb-0 fw-bold text-secondary">Billing Information</h6>
-              <span className={`badge ${selectedTicket?.status === 'Completed' || selectedTicket?.status === 'Free' ? 'bg-primary text-primary' : 'bg-warning text-warning'} bg-opacity-10 px-3 py-1 rounded-pill`}>
+              <span className={`badge ${
+                selectedTicket?.status === 'Completed' || selectedTicket?.status === 'Free'
+                  ? 'bg-primary text-primary'
+                  : selectedTicket?.status === 'Canceled' || selectedTicket?.status === 'Failed'
+                    ? 'bg-danger text-danger'
+                    : 'bg-warning text-warning'
+              } bg-opacity-10 px-3 py-1 rounded-pill`}>
                 {selectedTicket?.status === 'Completed' ? 'Confirmed' : selectedTicket?.status || 'Pending'}
               </span>
               {/* <button className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 border-danger text-danger bg-white">
@@ -340,6 +362,18 @@ const Booking = () => {
             <div className="text-muted small">{selectedTicket?.eventName}</div>
           </div>
 
+          {selectedTicket?.rawBooking?.bookingStatus === 'Cancelled' && (
+            <div className="alert alert-danger py-2 px-3 mb-4 small">
+              <div className="fw-bold mb-1">This booking has been canceled.</div>
+              {selectedTicket?.rawBooking?.cancelReason && (
+                <div><strong>Reason:</strong> {selectedTicket.rawBooking.cancelReason}</div>
+              )}
+              {selectedTicket?.rawBooking?.cancelTransactionRef && (
+                <div><strong>Transaction Number:</strong> {selectedTicket.rawBooking.cancelTransactionRef}</div>
+              )}
+            </div>
+          )}
+
           {/* Attendee List */}
           <div className="mb-2">
             <h6 className="fw-bold text-secondary mb-3">Attendee List</h6>
@@ -374,7 +408,7 @@ const Booking = () => {
                             </span>
                           </td>
                           <td className="text-center">
-                            {!isUsed && (
+                            {!isUsed && a.ticketStatus !== 'Cancelled' && selectedTicket?.rawBooking?.bookingStatus !== 'Cancelled' && (
                               <OverlayTrigger
                                 placement="top"
                                 overlay={<Tooltip id={`tooltip-ticket-${a._id || a.id}`}>Download Pass</Tooltip>}

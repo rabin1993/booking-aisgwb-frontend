@@ -30,6 +30,7 @@ import {
   Row,
   Form,
   FormSelect,
+  Modal,
   OverlayTrigger,
   Tooltip
 } from "react-bootstrap";
@@ -37,6 +38,7 @@ import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import {
   fetchBookings,
   deleteBooking,
+  cancelBooking,
   resendBookingInvoice,
   Booking
 } from "@/redux/slices/admin/bookingSlice";
@@ -64,8 +66,68 @@ const BookingListContent: React.FC = () => {
   
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [cancelTargetBooking, setCancelTargetBooking] = useState<Booking | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelTransactionNumber, setCancelTransactionNumber] = useState("");
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [downloadingTxn, setDownloadingTxn] = useState<any>(null);
+
+  const openCancelModal = (booking: Booking) => {
+    setCancelTargetBooking(booking);
+    setCancelReason("");
+    setCancelTransactionNumber("");
+    setCancelError(null);
+  };
+
+  const closeCancelModal = () => {
+    if (isCancelling) return;
+    setCancelTargetBooking(null);
+    setCancelReason("");
+    setCancelTransactionNumber("");
+    setCancelError(null);
+  };
+
+  const handleSubmitCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTargetBooking) return;
+
+    const amount = Number(cancelTargetBooking.totalAmount || 0);
+    const trimmedReason = cancelReason.trim();
+    const trimmedTxn = cancelTransactionNumber.trim();
+
+    if (amount > 0 && !trimmedTxn) {
+      setCancelError("Transaction number is required.");
+      return;
+    }
+    if (!trimmedReason) {
+      setCancelError("Cancel reason is required.");
+      return;
+    }
+
+    setCancelError(null);
+    setIsCancelling(true);
+    try {
+      await dispatch(
+        cancelBooking({
+          id: cancelTargetBooking._id,
+          cancelReason: trimmedReason,
+          ...(amount > 0 ? { transactionNumber: trimmedTxn } : {}),
+        })
+      ).unwrap();
+      toast.success("Booking canceled successfully.");
+      setCancelTargetBooking(null);
+      setCancelReason("");
+      setCancelTransactionNumber("");
+    } catch (err: any) {
+      const msg = typeof err === "string" ? err : err?.message || "Failed to cancel booking.";
+      setCancelError(msg);
+      toast.error(msg);
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   const handleResendInvoice = async (booking: Booking) => {
     setResendingId(booking._id);
@@ -361,11 +423,12 @@ const BookingListContent: React.FC = () => {
       columnHelper.accessor("paymentStatus", {
         header: "Status",
         cell: (info) => {
-          const status = info.getValue();
+          const isCancelled = info.row.original.bookingStatus === "Cancelled";
+          const status = isCancelled ? "Canceled" : info.getValue();
           let color = "secondary";
-          if (status === "Completed" || status === "Free") color = "success";
-          if (status === "Pending") color = "warning";
-          if (status === "Failed") color = "danger";
+          if (!isCancelled && (status === "Completed" || status === "Free")) color = "success";
+          if (!isCancelled && status === "Pending") color = "warning";
+          if (isCancelled || status === "Failed") color = "danger";
           return (
             <Badge bg={color} className="rounded-pill px-3 py-2 fw-medium d-flex align-items-center" style={{ width: 'fit-content' }}>
               <div
@@ -386,61 +449,72 @@ const BookingListContent: React.FC = () => {
       columnHelper.display({
         id: "action",
         header: "Action",
-        cell: (info) => (
-          <div className="d-flex align-items-center gap-2">
-            <OverlayTrigger placement="top" overlay={<Tooltip>View Details</Tooltip>}>
-              <Button variant="light" size="sm" className="btn-icon" onClick={() => {
-                setSelectedBooking(info.row.original);
-                setShowModal(true);
-              }}>
-                <Icon icon="eye" className="fs-16" />
-              </Button>
-            </OverlayTrigger>
-
-            {canWrite && !info.row.original.hasUsedTickets && (
-              <OverlayTrigger placement="top" overlay={<Tooltip>Edit</Tooltip>}>
-                <Link href={`/admin/bookings/edit?id=${info.row.original._id}`}>
-                  <Button variant="light" size="sm" className="btn-icon">
-                    <Icon icon="square-pen" className="fs-16 text-secondary" />
-                  </Button>
-                </Link>
+        cell: (info) => {
+          const isCancelled = info.row.original.bookingStatus === "Cancelled";
+          return (
+            <div className="d-flex align-items-center gap-2">
+              <OverlayTrigger placement="top" overlay={<Tooltip>View Details</Tooltip>}>
+                <Button variant="light" size="sm" className="btn-icon" onClick={() => {
+                  setSelectedBooking(info.row.original);
+                  setShowModal(true);
+                }}>
+                  <Icon icon="eye" className="fs-16" />
+                </Button>
               </OverlayTrigger>
-            )}
 
-            <Dropdown>
-              <Dropdown.Toggle variant="light" size="sm" className="btn-icon hide-arrow">
-                <Icon icon="more-horizontal" className="fs-16" />
-              </Dropdown.Toggle>
-              <Dropdown.Menu align="end" className="shadow-sm border-0">
-                <Dropdown.Item onClick={() => handleResendInvoice(info.row.original)} disabled={resendingId === info.row.original._id}>
-                  <Icon icon="mail" className="fs-14 me-2 text-muted" /> 
-                  {resendingId === info.row.original._id ? 'Sending...' : 'Resend Invoice'}
-                </Dropdown.Item>
-                {/* <Dropdown.Item href="#">
-                  <Icon icon="refresh-ccw" className="fs-14 me-2 text-muted" /> Refund Booking
-                </Dropdown.Item> */}
-                {canDelete && !info.row.original.hasUsedTickets && (
-                  <>
-                    <Dropdown.Divider />
-                    <Dropdown.Item className="text-danger" onClick={() => handleDelete(info.row.original._id)}>
-                      <Icon icon="trash" className="fs-14 me-2" /> Delete
+              {canWrite && !info.row.original.hasUsedTickets && !isCancelled && (
+                <OverlayTrigger placement="top" overlay={<Tooltip>Edit</Tooltip>}>
+                  <Link href={`/admin/bookings/edit?id=${info.row.original._id}`}>
+                    <Button variant="light" size="sm" className="btn-icon">
+                      <Icon icon="square-pen" className="fs-16 text-secondary" />
+                    </Button>
+                  </Link>
+                </OverlayTrigger>
+              )}
+
+              {!isCancelled && (
+                <Dropdown>
+                  <Dropdown.Toggle variant="light" size="sm" className="btn-icon hide-arrow">
+                    <Icon icon="more-horizontal" className="fs-16" />
+                  </Dropdown.Toggle>
+                  <Dropdown.Menu align="end" className="shadow-sm border-0">
+                    <Dropdown.Item onClick={() => handleResendInvoice(info.row.original)} disabled={resendingId === info.row.original._id}>
+                      <Icon icon="mail" className="fs-14 me-2 text-muted" />
+                      {resendingId === info.row.original._id ? 'Sending...' : 'Resend Invoice'}
                     </Dropdown.Item>
-                  </>
-                )}
-              </Dropdown.Menu>
-            </Dropdown>
-          </div>
-        ),
+                    {canWrite && !info.row.original.hasUsedTickets && (
+                      <Dropdown.Item className="text-danger" onClick={() => openCancelModal(info.row.original)}>
+                        <Icon icon="x-circle" className="fs-14 me-2" /> Cancel
+                      </Dropdown.Item>
+                    )}
+                    {canDelete && !info.row.original.hasUsedTickets && (
+                      <>
+                        <Dropdown.Divider />
+                        <Dropdown.Item className="text-danger" onClick={() => handleDelete(info.row.original._id)}>
+                          <Icon icon="trash" className="fs-14 me-2" /> Delete
+                        </Dropdown.Item>
+                      </>
+                    )}
+                  </Dropdown.Menu>
+                </Dropdown>
+              )}
+            </div>
+          );
+        },
       }),
     ],
-    [canDelete]
+    [canWrite, canDelete, resendingId]
   );
 
   const filteredBookings = useMemo(() => {
     return bookings.filter(b => {
       const matchesSearch = b.billingInfo?.firstName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             b.billingInfo?.email?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesStatus = statusFilter === "All" || b.paymentStatus === statusFilter;
+      const matchesStatus =
+        statusFilter === "All" ||
+        (statusFilter === "Canceled"
+          ? b.bookingStatus === "Cancelled"
+          : b.bookingStatus !== "Cancelled" && b.paymentStatus === statusFilter);
       return matchesSearch && matchesStatus;
     });
   }, [bookings, searchTerm, statusFilter]);
@@ -470,7 +544,8 @@ const BookingListContent: React.FC = () => {
       headers.join(","),
       ...bookings.map((b) => {
         const qty = b.tickets.reduce((sum: number, t: any) => sum + t.quantity, 0);
-        return `"${b._id}","${b.billingInfo?.firstName || ''} ${b.billingInfo?.lastName || ''}","${b.billingInfo?.email || ''}",${qty},"${b.paymentMethod || ''}",${b.totalAmount},"${b.paymentStatus || ''}","${dayjs(b.createdAt).format("YYYY-MM-DD")}"`
+        const statusLabel = b.bookingStatus === "Cancelled" ? "Canceled" : (b.paymentStatus || "");
+        return `"${b._id}","${b.billingInfo?.firstName || ''} ${b.billingInfo?.lastName || ''}","${b.billingInfo?.email || ''}",${qty},"${b.paymentMethod || ''}",${b.totalAmount},"${statusLabel}","${dayjs(b.createdAt).format("YYYY-MM-DD")}"`
       }),
     ].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -543,6 +618,9 @@ const BookingListContent: React.FC = () => {
                 </Dropdown.Item>
                 <Dropdown.Item active={statusFilter === "Free"} onClick={() => setStatusFilter("Free")}>
                   Free
+                </Dropdown.Item>
+                <Dropdown.Item active={statusFilter === "Canceled"} onClick={() => setStatusFilter("Canceled")}>
+                  Canceled
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown>
@@ -636,6 +714,88 @@ const BookingListContent: React.FC = () => {
         }}
         booking={selectedBooking}
       />
+
+      <Modal show={!!cancelTargetBooking} onHide={closeCancelModal} centered>
+        <Modal.Header closeButton={!isCancelling}>
+          <Modal.Title className="fs-5 fw-semibold">
+            Cancel Booking{" "}
+            {cancelTargetBooking?._id
+              ? `#${cancelTargetBooking._id.substring(cancelTargetBooking._id.length - 4).toUpperCase()}`
+              : ""}
+          </Modal.Title>
+        </Modal.Header>
+        <Form onSubmit={handleSubmitCancel}>
+          <Modal.Body>
+            {cancelTargetBooking && (
+              <div className="p-3 mb-3 rounded bg-light border">
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <span className="fw-semibold text-dark">
+                    {cancelTargetBooking.billingInfo?.firstName} {cancelTargetBooking.billingInfo?.lastName || ""}
+                  </span>
+                  <span className="fw-bold text-primary">
+                    ₹{Number(cancelTargetBooking.totalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="text-muted small">
+                  {cancelTargetBooking.eventId?.title || "Event Booking"}
+                </div>
+              </div>
+            )}
+
+            {cancelError && (
+              <Alert variant="danger" className="py-2 fs-13">
+                {cancelError}
+              </Alert>
+            )}
+
+            {Number(cancelTargetBooking?.totalAmount || 0) > 0 && (
+              <Form.Group className="mb-3" controlId="cancelTransactionNumber">
+                <Form.Label className="fw-semibold">
+                  Transaction Number <span className="text-danger">*</span>
+                </Form.Label>
+                <Form.Control
+                  type="text"
+                  required
+                  placeholder="Enter transaction number"
+                  value={cancelTransactionNumber}
+                  onChange={(e) => setCancelTransactionNumber(e.target.value)}
+                  disabled={isCancelling}
+                />
+              </Form.Group>
+            )}
+
+            <Form.Group className="mb-1" controlId="cancelReason">
+              <Form.Label className="fw-semibold">
+                Cancel Reason <span className="text-danger">*</span>
+              </Form.Label>
+              <Form.Control
+                as="textarea"
+                rows={3}
+                required
+                placeholder="Enter cancel reason"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                disabled={isCancelling}
+              />
+            </Form.Group>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="light" onClick={closeCancelModal} disabled={isCancelling}>
+              Close
+            </Button>
+            <Button variant="danger" type="submit" disabled={isCancelling}>
+              {isCancelling ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                  Canceling...
+                </>
+              ) : (
+                "Submit Cancel"
+              )}
+            </Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
       
       {downloadingTxn && (
         <div style={{ position: "absolute", top: "-9999px", left: "-9999px", width: "800px" }}>

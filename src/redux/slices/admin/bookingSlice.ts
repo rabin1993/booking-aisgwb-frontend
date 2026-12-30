@@ -34,6 +34,9 @@ export interface Booking {
   paymentMethod: string;
   paymentStatus: string;
   bookingStatus: string;
+  cancelReason?: string;
+  cancelTransactionRef?: string;
+  cancelledAt?: string;
   createdAt: string;
   hasUsedTickets?: boolean;
   emailSent?: boolean;
@@ -132,6 +135,27 @@ export const deleteBooking = createAsyncThunk('bookings/deleteBooking', async (i
   }
 });
 
+export const cancelBooking = createAsyncThunk(
+  'bookings/cancelBooking',
+  async (
+    { id, cancelReason, transactionNumber }: { id: string; cancelReason: string; transactionNumber?: string },
+    { rejectWithValue }
+  ) => {
+    try {
+      const response = await fetch(`${BASE_URL}/admin/bookings/${id}/cancel`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ cancelReason, transactionNumber }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Failed to cancel booking');
+      return data.data;
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 export const resendBookingInvoice = createAsyncThunk(
   'bookings/resendBookingInvoice',
   async ({ id, pdfBase64 }: { id: string; pdfBase64?: string }, { rejectWithValue }) => {
@@ -214,6 +238,12 @@ const bookingSlice = createSlice({
       })
       .addCase(deleteBooking.fulfilled, (state, action: PayloadAction<string>) => {
         state.bookings = state.bookings.filter((b) => b._id !== action.payload);
+      })
+      .addCase(cancelBooking.fulfilled, (state, action: PayloadAction<Booking>) => {
+        const index = state.bookings.findIndex((b) => b._id === action.payload._id);
+        if (index !== -1) {
+          state.bookings[index] = action.payload;
+        }
       });
   },
 });

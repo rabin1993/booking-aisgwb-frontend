@@ -119,7 +119,9 @@ const ScannerContent = () => {
   if (!attendee) return null;
 
   const isUsed = attendee.ticketStatus === "Used";
-  const isCancelled = attendee.ticketStatus === "Cancelled";
+  const isCancelled =
+    attendee.ticketStatus === "Cancelled" ||
+    (typeof attendee.bookingId === "object" && attendee.bookingId?.bookingStatus === "Cancelled");
   const rawPayStatus = (
     attendee.paymentStatus || 
     (typeof attendee.bookingId === 'object' ? attendee.bookingId?.paymentStatus : undefined) || 

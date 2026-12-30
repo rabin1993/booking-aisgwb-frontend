@@ -625,11 +625,18 @@ const AttendeeListContent: React.FC = () => {
       columnHelper.accessor("ticketStatus", {
         header: "Pass Status",
         cell: (info) => {
-          const status = info.getValue();
+          const isBookingCancelled = info.row.original.bookingId?.bookingStatus === "Cancelled";
+          const status = isBookingCancelled ? "Cancelled" : info.getValue();
+          if (status === "Cancelled") {
+            return (
+              <Badge bg="danger-subtle" className="text-danger px-3 py-1 fw-medium rounded-pill" style={{ fontSize: '12px' }}>
+                Cancelled
+              </Badge>
+            );
+          }
           let dotColor = "secondary";
           if (status === "Unused") dotColor = "success";
           if (status === "Used") dotColor = "primary";
-          if (status === "Cancelled") dotColor = "danger";
           return (
             <Dropdown>
               <Dropdown.Toggle 
@@ -665,7 +672,12 @@ const AttendeeListContent: React.FC = () => {
       columnHelper.display({
         id: "action",
         header: "Action",
-        cell: (info) => (
+        cell: (info) => {
+          const isPassUsedOrCancelled =
+            info.row.original.ticketStatus === 'Used' ||
+            info.row.original.ticketStatus === 'Cancelled' ||
+            info.row.original.bookingId?.bookingStatus === 'Cancelled';
+          return (
           <div className="d-flex align-items-center gap-1">
             <OverlayTrigger placement="top" overlay={<Tooltip>View</Tooltip>}>
               <Button 
@@ -681,7 +693,7 @@ const AttendeeListContent: React.FC = () => {
               </Button>
             </OverlayTrigger>
             
-            {canWrite && info.row.original.ticketStatus !== 'Used' && (
+            {canWrite && !isPassUsedOrCancelled && (
               <OverlayTrigger placement="top" overlay={<Tooltip>Edit</Tooltip>}>
                 <Button 
                   variant="light" 
@@ -696,7 +708,7 @@ const AttendeeListContent: React.FC = () => {
                 </Button>
               </OverlayTrigger>
             )}
-            {info.row.original.ticketStatus !== 'Used' && (
+            {!isPassUsedOrCancelled && (
               <Dropdown>
                 <Dropdown.Toggle 
                   variant="light" 
@@ -741,7 +753,8 @@ const AttendeeListContent: React.FC = () => {
             </Dropdown>
             )}
           </div>
-        ),
+          );
+        },
       }),
     ],
     [canDelete, canWrite, resendingTicketId, underAgeLimit, agedAboveLimit]

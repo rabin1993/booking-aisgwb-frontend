@@ -72,8 +72,13 @@ const AttendeeViewModal: React.FC<AttendeeViewModalProps> = ({
   let eventDetails = events.find((e: any) => (e._id || e.id) === eventIdStr) || attendee.eventId;
 
   const isUsed = (attendee.ticketStatus || attendee.status)?.toLowerCase() === 'used';
+  const isCancelled = (attendee.ticketStatus || attendee.status)?.toLowerCase() === 'cancelled' || attendee.bookingId?.bookingStatus === 'Cancelled';
 
   const handleDownloadTicket = async () => {
+    if (isCancelled) {
+      toast.error("This pass has been cancelled and cannot be downloaded.");
+      return;
+    }
     if (isUsed) {
       toast.error("This pass has already been used and cannot be downloaded.");
       return;
@@ -165,7 +170,11 @@ const AttendeeViewModal: React.FC<AttendeeViewModalProps> = ({
             style={{ borderColor: "#e9ecef", borderStyle: "dashed", borderWidth: "1px" }}
           ></div>
 
-          {!isUsed ? (
+          {isCancelled ? (
+            <Badge bg="danger-subtle" text="danger" className="px-3 py-2 fs-13 rounded-pill fw-semibold mt-2">
+              Pass Cancelled
+            </Badge>
+          ) : !isUsed ? (
             <Button
               variant="primary"
               className="px-4 py-2 mt-2 d-inline-flex align-items-center gap-2"

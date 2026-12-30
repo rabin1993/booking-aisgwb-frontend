@@ -193,6 +193,10 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
   };
 
   const handleDownloadTicket = async (bookingId: string, attendeeId: string, attendeeObj: any, eventDetails: any, ticketObj: any) => {
+    if (booking?.bookingStatus === 'Cancelled' || attendeeObj?.ticketStatus?.toLowerCase() === 'cancelled') {
+      toast.error("This booking/ticket has been cancelled and cannot be downloaded.");
+      return;
+    }
     if (attendeeObj?.ticketStatus?.toLowerCase() === 'used') {
       toast.error("This ticket has already been used and cannot be downloaded.");
       return;
@@ -265,10 +269,13 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
 
   if (!booking) return null;
 
+  const isBookingCancelled = booking.bookingStatus === 'Cancelled';
+  const bookingStatusLabel = isBookingCancelled ? 'Canceled' : (booking.paymentStatus || booking.bookingStatus);
+
   const getStatusColor = (status: string) => {
-    if (status === 'Completed' || status === 'Free') return 'success';
+    if (status === 'Completed' || status === 'Free' || status === 'Confirmed') return 'success';
     if (status === 'Pending') return 'warning';
-    if (status === 'Failed') return 'danger';
+    if (status === 'Failed' || status === 'Canceled' || status === 'Cancelled') return 'danger';
     return 'secondary';
   };
 
@@ -288,24 +295,45 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
         <div className="d-flex justify-content-between mb-4">
           <div className="d-flex align-items-center gap-3">
             <h6 className="mb-0 fw-semibold fs-16">Billing Information</h6>
-            <Badge bg={`${getStatusColor(booking.bookingStatus)}-subtle`} text={getStatusColor(booking.bookingStatus)} className="rounded-pill fw-medium px-3 py-1">
-              {booking.bookingStatus}
+            <Badge bg={`${getStatusColor(bookingStatusLabel)}-subtle`} text={getStatusColor(bookingStatusLabel)} className="rounded-pill fw-medium px-3 py-1">
+              {bookingStatusLabel}
             </Badge>
-            <Button 
-              variant="outline-primary" 
-              size="sm" 
-              className="ms-2 d-flex align-items-center gap-1"
-              onClick={handleResendInvoice}
-              disabled={isResending}
-            >
-              <Icon icon="mail" className="fs-16" />
-              {isResending ? 'Sending...' : 'Resend Invoice'}
-            </Button>
+            {!isBookingCancelled && (
+              <Button 
+                variant="outline-primary" 
+                size="sm" 
+                className="ms-2 d-flex align-items-center gap-1"
+                onClick={handleResendInvoice}
+                disabled={isResending}
+              >
+                <Icon icon="mail" className="fs-16" />
+                {isResending ? 'Sending...' : 'Resend Invoice'}
+              </Button>
+            )}
           </div>
           <h5 className="mb-0 fw-bold">
             ₹{booking.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </h5>
         </div>
+
+        {isBookingCancelled && (
+          <div className="p-3 mb-4 rounded-2 bg-danger-subtle border border-danger border-opacity-25">
+            <div className="fw-semibold text-danger mb-1">Booking Canceled</div>
+            <div className="text-dark fs-13">
+              <strong>Reason:</strong> {booking.cancelReason || '-'}
+            </div>
+            {booking.cancelTransactionRef && (
+              <div className="text-dark fs-13 mt-1">
+                <strong>Transaction Number:</strong> {booking.cancelTransactionRef}
+              </div>
+            )}
+            {booking.cancelledAt && (
+              <div className="text-muted fs-12 mt-1">
+                Canceled On: {dayjs(booking.cancelledAt).format('MMMM DD, YYYY hh:mm A')}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Cron Details: Email Sent & Email Sent Time (Only show when email is sent) */}
         {Boolean(booking.emailSent) && (
@@ -423,8 +451,11 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
                     return false;
                   });
 
-                  const ticketStatus: string = matched?.ticketStatus || (attendee as any).ticketStatus || "Unused";
+                  const ticketStatus: string = isBookingCancelled
+                    ? 'Cancelled'
+                    : (matched?.ticketStatus || (attendee as any).ticketStatus || "Unused");
                   const isUsed = ticketStatus.toLowerCase() === "used";
+                  const isCancelled = ticketStatus.toLowerCase() === "cancelled";
 
                   return (
                     <tr key={attendeeNo}>
@@ -447,7 +478,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ show, onHide,
                         </Badge>
                       </td>
                       <td className="text-end pe-4 py-2">
-                        {!isUsed ? (
+                        {!isUsed && !isCancelled ? (
                           <Button 
                             variant="light" 
                             size="sm" 
