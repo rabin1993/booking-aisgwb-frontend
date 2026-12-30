@@ -308,21 +308,21 @@ const UserListContent: React.FC = () => {
         </div>
       ),
     }),
-    columnHelper.accessor("groupId", {
-      header: "Assigned Group",
-      cell: ({ row }) => {
-        const variant = getBadgeVariant(row.original.groupId || "", groups);
-        const grpName = groups.find(g => g.id === row.original.groupId)?.name || row.original.groupId;
-        return (
-          <Badge
-            bg={`${variant}-subtle`}
-            className={`text-${variant} px-2 py-1 fs-12`}
-          >
-            {grpName}
-          </Badge>
-        );
-      },
-    }),
+    // columnHelper.accessor("groupId", {
+    //   header: "Assigned Group",
+    //   cell: ({ row }) => {
+    //     const variant = getBadgeVariant(row.original.groupId || "", groups);
+    //     const grpName = groups.find(g => g.id === row.original.groupId)?.name || row.original.groupId;
+    //     return (
+    //       <Badge
+    //         bg={`${variant}-subtle`}
+    //         className={`text-${variant} px-2 py-1 fs-12`}
+    //       >
+    //         {grpName}
+    //       </Badge>
+    //     );
+    //   },
+    // }),
     columnHelper.accessor("status", {
       header: "Account Status",
       cell: ({ row }) => {
@@ -352,36 +352,36 @@ const UserListContent: React.FC = () => {
         );
       },
     }),
-    columnHelper.display({
-      id: "2fa",
-      header: "2FA",
-      cell: ({ row }) =>
-        row.original.twoFactorEnabled ? (
-          <OverlayTrigger
-            placement="top"
-            overlay={
-              <Tooltip id={`2fa-true-${row.original.id}`}>2FA Enabled</Tooltip>
-            }
-          >
-            <div className="d-inline-flex align-items-center justify-content-center bg-success-subtle text-success rounded-circle p-1">
-              <Icon icon="shield-check" className="fs-14" />
-            </div>
-          </OverlayTrigger>
-        ) : (
-          <OverlayTrigger
-            placement="top"
-            overlay={
-              <Tooltip id={`2fa-false-${row.original.id}`}>
-                2FA Disabled
-              </Tooltip>
-            }
-          >
-            <div className="d-inline-flex align-items-center justify-content-center bg-light text-muted rounded-circle p-1">
-              <Icon icon="shield-off" className="fs-14" />
-            </div>
-          </OverlayTrigger>
-        ),
-    }),
+    // columnHelper.display({
+    //   id: "2fa",
+    //   header: "2FA",
+    //   cell: ({ row }) =>
+    //     row.original.twoFactorEnabled ? (
+    //       <OverlayTrigger
+    //         placement="top"
+    //         overlay={
+    //           <Tooltip id={`2fa-true-${row.original.id}`}>2FA Enabled</Tooltip>
+    //         }
+    //       >
+    //         <div className="d-inline-flex align-items-center justify-content-center bg-success-subtle text-success rounded-circle p-1">
+    //           <Icon icon="shield-check" className="fs-14" />
+    //         </div>
+    //       </OverlayTrigger>
+    //     ) : (
+    //       <OverlayTrigger
+    //         placement="top"
+    //         overlay={
+    //           <Tooltip id={`2fa-false-${row.original.id}`}>
+    //             2FA Disabled
+    //           </Tooltip>
+    //         }
+    //       >
+    //         <div className="d-inline-flex align-items-center justify-content-center bg-light text-muted rounded-circle p-1">
+    //           <Icon icon="shield-off" className="fs-14" />
+    //         </div>
+    //       </OverlayTrigger>
+    //     ),
+    // }),
     columnHelper.accessor("joinedDate", {
       header: "Joined Date",
       cell: ({ row }) => (
